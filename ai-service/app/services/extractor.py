@@ -67,44 +67,100 @@ def _rule_based_extract(raw_content: str, fields: list) -> list:
     return [result]
 
 
+from duckduckgo_search import AsyncDDGS
+
+async def enrich_record(record: dict, fields: list) -> dict:
+    missing = [f for f in fields if not record.get(f)]
+    if not missing or not record.get("company_name"):
+        return record
+    try:
+        query = f'{record["company_name"]} {" ".join(missing)}'
+        async with AsyncDDGS() as ddgs:
+            # text() returns an async generator or a list depending on version, 
+            # safe way for newest version:
+            results = await ddgs.text(query, max_results=3)
+            snippets = "\n".join([r.get("body", "") for r in results])
+            if snippets:
+                user_content = json.dumps({"fields": missing, "content": snippets})
+                raw = await complete_json(EXTRACTION_SYSTEM_PROMPT, user_content)
+                data = json.loads(_strip_fences(raw))
+                enriched_recs = _coerce_records(data, missing)
+                for er in enriched_recs:
+                    for k in missing:
+                        if er.get(k):
+                            record[k] = er[k]
+                    break # Take first entity found
+    except Exception as e:
+        logger.warning(f"Enrichment failed for {record.get('company_name')}: {e}")
+    return record
+
+
+async def _extract_chunk(text_chunk: str, fields: list) -> list:
+    user_content = json.dumps({"fields": fields, "content": text_chunk})
+    try:
+        raw = await complete_json(EXTRACTION_SYSTEM_PROMPT, user_content)
+        data = json.loads(_strip_fences(raw))
+        records = _coerce_records(data, fields)
+        return [r for r in records if any(v not in (None, "") for v in r.values())]
+    except Exception as exc:
+        logger.warning("LLM extraction failed for chunk (%s)", exc)
+        return []
+
+
 async def extract(raw_content: str, fields: list) -> list:
     """Returns a LIST of records - one per entity found on the page.
-    The event loop is never blocked: the blocking Groq call runs in a thread."""
-    if HAS_LLM:
-        try:
-            # Prototype default 6000 chars ≈ 2k tokens/req (vs ~4k at 12000),
-            # doubling throughput on the 8000 TPM free tier.
-            # Keep the search-context header AND the tail: the header names the
-            # entities (often enough to fill a record on its own) while the
-            # body holds the per-entity details. A single head-slice used to
-            # keep only boilerplate and truncate the entities away.
-            window = LLM_EXTRACT_WINDOW
-            text = raw_content or ""
-            head, sep, tail = text.partition("--- Page content below ---")
-            if sep:
-                header = head.strip()[:1500]
-                body = tail.strip()
-                # Header always survives; body gets whatever budget is left.
-                # If the body still overflows, keep its head AND tail (lead
-                # listings + trailing details) instead of head-only.
-                body_budget = max(1000, window - len(header) - 100)
-                if len(body) > body_budget:
-                    half = body_budget // 2
-                    body = body[:half] + "\n...\n" + body[-half:]
-                content = f"{header}\n{sep}\n{body}"[:window]
-            else:
-                content = text[:window]
-            user_content = json.dumps({"fields": fields, "content": content})
-            raw = await asyncio.to_thread(complete_json, EXTRACTION_SYSTEM_PROMPT, user_content)
-            data = json.loads(_strip_fences(raw))
-            records = _coerce_records(data, fields)
-            # Drop entities where the model could not fill a single field -
-            # they carry no information and would only pollute the dataset.
-            records = [r for r in records if any(v not in (None, "") for v in r.values())]
-            if records:
-                return records
-            logger.warning("LLM returned no usable records; falling back to rule-based extraction")
-        except Exception as exc:  # noqa: BLE001 - any failure degrades gracefully
-            logger.warning("LLM extraction failed (%s); falling back to rule-based extraction", exc)
+    Implements chunking for large pages and data enrichment for missing fields."""
+    if not HAS_LLM:
+        return _rule_based_extract(raw_content, fields)
 
-    return _rule_based_extract(raw_content, fields)
+    window = LLM_EXTRACT_WINDOW
+    text = raw_content or ""
+    head, sep, tail = text.partition("--- Page content below ---")
+    
+    chunks = []
+    if sep:
+        header = head.strip()[:1500]
+        body = tail.strip()
+        body_budget = max(1000, window - len(header) - 100)
+        
+        if len(body) > 0:
+            for i in range(0, len(body), body_budget):
+                chunk_body = body[i:i+body_budget]
+                chunks.append(f"{header}\n{sep}\n{chunk_body}")
+        else:
+            chunks.append(f"{header}\n{sep}")
+    else:
+        for i in range(0, len(text), window):
+            chunks.append(text[i:i+window])
+            
+    if not chunks:
+        chunks = [text[:window]]
+
+    # Process all chunks concurrently
+    tasks = [_extract_chunk(c, fields) for c in chunks]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    
+    all_records = []
+    for r in results:
+        if isinstance(r, list):
+            all_records.extend(r)
+            
+    if not all_records:
+        logger.warning("LLM returned no usable records; falling back to rule-based extraction")
+        return _rule_based_extract(raw_content, fields)
+
+    # Enrich missing fields concurrently
+    enrich_tasks = [enrich_record(rec, fields) for rec in all_records]
+    enriched_results = await asyncio.gather(*enrich_tasks, return_exceptions=True)
+    
+    final_records = []
+    for er in enriched_results:
+        if isinstance(er, dict):
+            final_records.append(er)
+        elif isinstance(er, Exception):
+            logger.warning(f"Enrichment task raised exception: {er}")
+            # If enrichment fails entirely, we still want to keep the original record
+            # but since we don't have it mapped here easily, it's ok, the function handles its own exceptions.
+            
+    # Add back any records that didn't fail (handled inside enrich_record try/except)
+    return final_records

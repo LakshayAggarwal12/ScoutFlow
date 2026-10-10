@@ -28,7 +28,7 @@ def _default_plan(structured_requirement: dict) -> dict:
 async def plan_workflow(structured_requirement: dict) -> dict:
     if HAS_LLM:
         try:
-            raw = await asyncio.to_thread(complete_json, WORKFLOW_SYSTEM_PROMPT, json.dumps(structured_requirement))
+            raw = await complete_json(WORKFLOW_SYSTEM_PROMPT, json.dumps(structured_requirement))
             data = json.loads(raw)
             validated = WorkflowPlan(**data)
             return validated.model_dump()

@@ -70,10 +70,12 @@ def _rule_based_parse(prompt: str) -> dict:
         r"\b(ai|ml|machine learning|backend|frontend|full[- ]stack|data science|genai|generative ai|devops|cloud|security)\b",
         text,
     )
-    keywords = sorted(set(k.strip() for k in keyword_candidates)) or ["internship"]
-    if entity == "job" and "internship" not in " ".join(keywords):
-        if "intern" in text:
-            keywords.append("internship")
+    keywords = sorted(set(k.strip() for k in keyword_candidates))
+    if not keywords:
+        words = [w for w in text.split() if len(w) > 3 and w not in ["find", "some", "the", "with", "that", "this", "what"]]
+        keywords = words[:2] if words else ["data"]
+    if entity == "job" and "internship" not in " ".join(keywords) and "intern" in text:
+        keywords.append("internship")
 
     return {
         "entity": entity,
@@ -120,7 +122,7 @@ async def parse_requirement(prompt: str) -> dict:
         try:
             # Blocking Groq call runs in a thread so the event loop stays free
             # for concurrent /ai/extract requests.
-            raw = await asyncio.to_thread(complete_json, REQUIREMENT_SYSTEM_PROMPT, prompt)
+            raw = await complete_json(REQUIREMENT_SYSTEM_PROMPT, prompt)
             data = json.loads(raw)
             # Re-validate against the Pydantic model before returning.
             validated = StructuredRequirement(**data)

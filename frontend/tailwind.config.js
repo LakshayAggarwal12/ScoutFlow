@@ -5,39 +5,40 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Neutral "ink" ramp - the core text/surface scale of the product.
+        // Deep premium "ink" ramp
         ink: {
-          DEFAULT: "#14181f",
-          50: "#f6f7f9",
-          100: "#eceef2",
-          200: "#d6dae3",
-          300: "#b1b8c7",
-          400: "#858ea4",
-          500: "#676f83",
-          600: "#525869",
-          700: "#434857",
-          800: "#2b2f3b",
-          900: "#1b1f28",
-          925: "#0f1218",
-          950: "#0a0d12",
+          DEFAULT: "#0f172a",
+          50: "#f8fafc",
+          100: "#f1f5f9",
+          200: "#e2e8f0",
+          300: "#cbd5e1",
+          400: "#94a3b8",
+          500: "#64748b",
+          600: "#475569",
+          700: "#334155",
+          800: "#1e293b",
+          900: "#0f172a",
+          925: "#09090b",
+          950: "#020617",
         },
-        // Brand accent ramp (kept at DEFAULT #2f6fed for existing usages).
+        // Vibrant modern accent ramp (Indigo/Violet)
         accent: {
-          DEFAULT: "#2f6fed",
-          50: "#eff5ff",
-          100: "#dbe8fe",
-          200: "#bfd6fe",
-          300: "#93bbfd",
-          400: "#6198f9",
-          500: "#3d7bf3",
-          600: "#2f6fed",
-          700: "#2456d8",
-          800: "#2246ae",
-          900: "#213e89",
-          950: "#182a53",
+          DEFAULT: "#6366f1", // Indigo 500
+          50: "#eef2ff",
+          100: "#e0e7ff",
+          200: "#c7d2fe",
+          300: "#a5b4fc",
+          400: "#818cf8",
+          500: "#6366f1",
+          600: "#4f46e5",
+          700: "#4338ca",
+          800: "#3730a3",
+          900: "#312e81",
+          950: "#1e1b4b",
         },
         slate: {
-          925: "#0f1218",
+          925: "#0c0a15",
+          950: "#06040a",
         },
       },
       fontFamily: {

@@ -2,8 +2,8 @@
 Isolated here so callers never touch API-key handling directly,
 and so the provider can be swapped via environment variables."""
 
+import asyncio
 import re
-import threading
 import time
 
 from app.config import LLM_API_KEY, LLM_MODEL, HAS_LLM, LLM_BASE_URL, LLM_MAX_TOKENS, LLM_MAX_ATTEMPTS, LLM_MAX_RETRY_WAIT
@@ -14,13 +14,16 @@ _client = None
 # rule-based extraction (still yields name/location/website PARTIALs) instead
 # of sleeping ~40s per attempt. Full wait chain ≈ 12s, not ~80s+.
 
-# At most this many LLM calls in flight at once. complete_json runs in worker
-# threads (see extractor's asyncio.to_thread), so this must be a *threading*
-# semaphore, not an asyncio one. Groq's free tier is 8000 TPM and a
-# full-window extract costs ~3-5k tokens, so unbounded parallel extracts
-# (backend runs 4-way) collide into 429 storms; 2 cuts the storm while
-# retries absorb the rest.
-_LLM_SEMAPHORE = threading.Semaphore(2)
+# We use a lazy-initialized asyncio.Semaphore because it must be bound
+# to the current running event loop. Concurrency bumped to 5 for better burst
+# handling with AsyncOpenAI.
+_llm_semaphore_instance = None
+
+def _get_semaphore():
+    global _llm_semaphore_instance
+    if _llm_semaphore_instance is None:
+        _llm_semaphore_instance = asyncio.Semaphore(5)
+    return _llm_semaphore_instance
 
 
 def _rate_limit_wait(exc) -> float:
@@ -43,15 +46,15 @@ def get_client():
     if not HAS_LLM:
         return None
     if _client is None:
-        from openai import OpenAI
-        _client = OpenAI(
+        from openai import AsyncOpenAI
+        _client = AsyncOpenAI(
             api_key=LLM_API_KEY,
             base_url=LLM_BASE_URL,
         )
     return _client
 
 
-def complete_json(system_prompt: str, user_content: str) -> str:
+async def complete_json(system_prompt: str, user_content: str) -> str:
     """Returns the raw text of the model's response. Caller is responsible
     for JSON-parsing and validating it - the AI service never assumes the
     LLM's output is safe to use as-is."""
@@ -62,13 +65,12 @@ def complete_json(system_prompt: str, user_content: str) -> str:
     from openai import RateLimitError
 
     # Rate limits (429) are transient: retry with a capped backoff instead of
-    # immediately degrading to rule-based extraction. Runs under a threading
-    # semaphore (this function executes in worker threads) to limit how many
-    # LLM calls are in flight at once.
-    with _LLM_SEMAPHORE:
+    # immediately degrading to rule-based extraction.
+    sem = _get_semaphore()
+    async with sem:
         for attempt in range(max(1, LLM_MAX_ATTEMPTS)):
             try:
-                response = client.chat.completions.create(
+                response = await client.chat.completions.create(
                     model=LLM_MODEL,
                     # Prototype default 1500: company name/location/website live
                     # early in listicles; 4000-token outputs cost 2x TPM.
@@ -83,6 +85,6 @@ def complete_json(system_prompt: str, user_content: str) -> str:
             except RateLimitError as exc:
                 if attempt == max(1, LLM_MAX_ATTEMPTS) - 1:
                     raise
-                time.sleep(_rate_limit_wait(exc))
+                await asyncio.sleep(_rate_limit_wait(exc))
 
     raise RuntimeError("unreachable")
