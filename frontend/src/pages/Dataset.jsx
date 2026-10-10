@@ -23,10 +23,10 @@ function confidencePct(value) {
 }
 
 function confidenceTone(pct) {
-  if (pct === null) return "bg-slate-300 dark:bg-slate-600";
-  if (pct >= 90) return "bg-emerald-500";
-  if (pct >= 60) return "bg-amber-500";
-  return "bg-red-500";
+  if (pct === null) return "bg-border-strong";
+  if (pct >= 90) return "bg-success";
+  if (pct >= 60) return "bg-warning";
+  return "bg-danger";
 }
 
 // Download link built from a short-lived token. Until the token arrives the
@@ -152,7 +152,7 @@ export default function Dataset() {
           data ? (
             <>
               <span className="tag tabular-nums">v{data.datasetVersion}</span>
-              <span className="text-xs text-slate-400 dark:text-slate-500">
+              <span className="text-[12px] text-ink-lighter">
                 {formatNumber(data.total)} {data.total === 1 ? "record" : "records"}
                 {requestedLimit ? ` of ${formatNumber(requestedLimit)} requested` : ""}
               </span>
@@ -160,7 +160,7 @@ export default function Dataset() {
           ) : null
         }
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             {versions.length > 1 && (
               <select
                 className="select w-auto max-w-[190px]"
@@ -180,11 +180,11 @@ export default function Dataset() {
               </select>
             )}
             <ExportLink id={id} token={downloadToken} buildUrl={exportCsvUrl}>
-              <IconDownload size={15} />
+              <IconDownload size={14} />
               CSV
             </ExportLink>
             <ExportLink id={id} token={downloadToken} buildUrl={exportJsonUrl}>
-              <IconDownload size={15} />
+              <IconDownload size={14} />
               JSON
             </ExportLink>
             <a
@@ -196,33 +196,33 @@ export default function Dataset() {
               }}
               className="btn-accent btn-sm"
             >
-              <IconDownload size={15} />
+              <IconDownload size={14} />
               XLSX
             </a>
-          </>
+          </div>
         }
       />
 
       {/* Filters */}
       <div className="card mt-6 p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="hidden items-center gap-1.5 text-xs font-medium text-slate-500 sm:flex dark:text-slate-400">
+          <span className="hidden items-center gap-1.5 text-[12px] font-medium text-ink-muted sm:flex">
             <IconFilter size={14} />
             Filters
           </span>
           <SearchInput
-            className="w-full sm:max-w-xs"
+            className="w-full sm:w-auto sm:flex-1 sm:max-w-xs"
             value={search}
             onChange={(value) => {
               setPage(1);
               setSearch(value);
             }}
-            placeholder="Search company, role, title…"
+            placeholder="Search dataset..."
             aria-label="Search records"
           />
           <input
-            className="input w-full sm:max-w-[200px]"
-            placeholder="Filter by location"
+            className="input w-full sm:w-auto"
+            placeholder="Location filter"
             value={location}
             onChange={(e) => {
               setPage(1);
@@ -336,10 +336,10 @@ export default function Dataset() {
                           {columns.map((col) => (
                             <td
                               key={col}
-                              className="td max-w-[260px] truncate text-slate-700 dark:text-slate-200"
+                              className="td max-w-[260px] truncate text-ink"
                               title={record.data[col] != null ? String(record.data[col]) : undefined}
                             >
-                              {record.data[col] ?? <span className="text-slate-300 dark:text-slate-600">—</span>}
+                              {record.data[col] ?? <span className="text-ink-lighter">—</span>}
                             </td>
                           ))}
                           <td className="td">
@@ -347,13 +347,13 @@ export default function Dataset() {
                           </td>
                           <td className="td">
                             {pct === null ? (
-                              <span className="text-slate-300 dark:text-slate-600">—</span>
+                              <span className="text-ink-lighter">—</span>
                             ) : (
                               <div className="flex items-center gap-2">
                                 <span className="meter w-14">
                                   <span className={`meter-fill ${confidenceTone(pct)}`} style={{ width: `${pct}%` }} />
                                 </span>
-                                <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{pct}%</span>
+                                <span className="text-[12px] tabular-nums text-ink-muted">{pct}%</span>
                               </div>
                             )}
                           </td>
@@ -364,14 +364,14 @@ export default function Dataset() {
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+                                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-accent hover:underline"
                                 title={record.source.url}
                               >
                                 {hostOf(record.source.url)}
                                 <IconExternal size={12} />
                               </a>
                             ) : (
-                              <span className="text-xs text-slate-300 dark:text-slate-600">—</span>
+                              <span className="text-[12px] text-ink-lighter">—</span>
                             )}
                           </td>
                         </tr>
@@ -397,7 +397,7 @@ export default function Dataset() {
 
       {selected && (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-slate-950/40 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-40 flex justify-end bg-neutral-950/40 backdrop-blur-[2px] animate-fade-in"
           onClick={() => setSelected(null)}
           role="presentation"
         >
@@ -405,14 +405,14 @@ export default function Dataset() {
             role="dialog"
             aria-modal="true"
             aria-label="Record details"
-            className="scroll-thin flex h-full w-full max-w-md flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-pop animate-slide-in dark:border-slate-800 dark:bg-slate-900"
+            className="scroll-thin flex h-full w-full max-w-md flex-col overflow-y-auto border-l border-border bg-surface shadow-pop animate-slide-in-left"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-surface px-5 py-4 backdrop-blur">
               <div className="min-w-0">
                 <p className="eyebrow">Record</p>
-                <h2 className="mt-1 text-sm font-semibold text-ink dark:text-white">Record Details</h2>
-                <p className="mt-0.5 font-mono text-[11px] text-slate-400 dark:text-slate-500">
+                <h2 className="mt-1 text-[14px] font-semibold text-ink">Record Details</h2>
+                <p className="mt-0.5 font-mono text-[11px] text-ink-lighter">
                   {selected.id.slice(0, 12)}…
                 </p>
               </div>
@@ -437,21 +437,21 @@ export default function Dataset() {
                 )}
               </div>
 
-              <dl className="mt-5 divide-y divide-slate-100 dark:divide-slate-800">
+              <dl className="mt-5 divide-y divide-border">
                 {Object.entries(selected.data).map(([key, value]) => (
                   <div key={key} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 py-2.5">
-                    <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">{titleCase(key)}</dt>
-                    <dd className="min-w-0 break-words text-sm text-ink dark:text-slate-100">
-                      {value ?? <span className="text-slate-300 dark:text-slate-600">—</span>}
+                    <dt className="text-[12px] font-medium text-ink-muted">{titleCase(key)}</dt>
+                    <dd className="min-w-0 break-words text-[13px] text-ink">
+                      {value ?? <span className="text-ink-lighter">—</span>}
                     </dd>
                   </div>
                 ))}
               </dl>
 
               {selected.validationErrors && selected.validationErrors.length > 0 && (
-                <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-900/60 dark:bg-amber-950/20">
-                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Validation notes</p>
-                  <ul className="mt-1.5 space-y-1 text-xs text-amber-700 dark:text-amber-400/90">
+                <div className="mt-5 rounded-md border border-warning-subtle bg-warning-subtle p-3.5">
+                  <p className="text-[12px] font-semibold text-warning-text">Validation notes</p>
+                  <ul className="mt-1.5 space-y-1 text-[12px] text-warning-text">
                     {selected.validationErrors.map((e, i) => (
                       <li key={i}>• {e}</li>
                     ))}
@@ -461,12 +461,12 @@ export default function Dataset() {
 
               {selected.source?.url && (
                 <div className="mt-5">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Provenance</p>
+                  <p className="text-[12px] font-medium text-ink-muted">Provenance</p>
                   <a
                     href={selected.source.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-1.5 flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-xs text-accent transition-colors duration-150 hover:border-accent/40 hover:bg-accent/[0.04] dark:border-slate-700"
+                    className="mt-1.5 flex items-start gap-2 rounded-md border border-border p-3 text-[12px] text-accent transition-colors duration-150 hover:border-accent-subtle hover:bg-accent-subtle"
                   >
                     <IconExternal size={14} className="mt-0.5 shrink-0" />
                     <span className="min-w-0 break-all">{selected.source.url}</span>

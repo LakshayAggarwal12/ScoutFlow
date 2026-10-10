@@ -1,8 +1,6 @@
 import { IconChevronLeft, IconChevronRight } from "./icons.jsx";
 import { formatNumber } from "../lib/format.js";
 
-// Shared pagination footer - same Prev/Next contract as before, but one
-// implementation instead of a copy per page.
 export default function Pagination({
   page,
   totalPages,
@@ -19,21 +17,21 @@ export default function Pagination({
   return (
     <nav
       aria-label="Pagination"
-      className={`flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500 dark:text-slate-400 ${className}`}
+      className={`flex flex-wrap items-center justify-between gap-3 text-[12px] text-ink-muted ${className}`}
     >
       <p className="tabular-nums">
         {countLabel}
-        {countLabel && <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>}
-        Page <span className="font-medium text-slate-700 dark:text-slate-200">{page}</span> of {pages}
+        {countLabel && <span className="mx-1.5 text-ink-lighter">·</span>}
+        Page <span className="font-medium text-ink">{page}</span> of {pages}
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           className="btn-secondary btn-sm"
           disabled={loading || page <= 1}
           onClick={() => onChange(page - 1)}
         >
-          <IconChevronLeft size={15} />
+          <IconChevronLeft size={13} />
           Prev
         </button>
         <button
@@ -43,7 +41,7 @@ export default function Pagination({
           onClick={() => onChange(page + 1)}
         >
           Next
-          <IconChevronRight size={15} />
+          <IconChevronRight size={13} />
         </button>
       </div>
     </nav>

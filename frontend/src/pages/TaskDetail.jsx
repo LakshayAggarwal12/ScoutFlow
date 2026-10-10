@@ -4,7 +4,6 @@ import { getTask, getLogs, getDataset, cancelTask, runTask, getSourceHealth, del
 import { useToast } from "../context/ToastContext.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import PipelineChecklist from "../components/PipelineChecklist.jsx";
-import MockDataBadge from "../components/MockDataBadge.jsx";
 import { SkeletonCard } from "../components/Skeleton.jsx";
 import ErrorState from "../components/ErrorState.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
@@ -24,19 +23,18 @@ import { formatNumber, formatTime, relativeTime, shortId } from "../lib/format.j
 
 const ACTIVE_STATUSES = ["PLANNING", "QUEUED", "RUNNING"];
 
-// Log line severity → presentation colour.
 function logTone(status) {
-  if (status === "ERROR" || status === "FAILED") return "text-red-600 dark:text-red-400";
-  if (status === "RETRY_SCHEDULED") return "text-amber-600 dark:text-amber-400";
-  if (status === "RUNNING") return "text-accent-700 dark:text-accent-300";
-  return "text-slate-600 dark:text-slate-300";
+  if (status === "ERROR" || status === "FAILED") return "text-danger-text";
+  if (status === "RETRY_SCHEDULED") return "text-warning-text";
+  if (status === "RUNNING") return "text-accent-text";
+  return "text-ink-muted";
 }
 
 function logDot(status) {
-  if (status === "ERROR" || status === "FAILED") return "bg-red-500";
-  if (status === "RETRY_SCHEDULED") return "bg-amber-500";
+  if (status === "ERROR" || status === "FAILED") return "bg-danger";
+  if (status === "RETRY_SCHEDULED") return "bg-warning";
   if (status === "RUNNING") return "bg-accent animate-pulse";
-  return "bg-emerald-500";
+  return "bg-success";
 }
 
 export default function TaskDetail() {
@@ -57,8 +55,6 @@ export default function TaskDetail() {
       setTask(taskData);
       setLogs(logsData);
       getSourceHealth(id).then(setSourceHealth).catch(() => {});
-      // The dataset row carries the authoritative usedMockData flag; it only
-      // exists once a run produced one (404 before that).
       getDataset(id)
         .then(setDataset)
         .catch(() => setDataset(null));
@@ -72,7 +68,7 @@ export default function TaskDetail() {
     const interval = setInterval(() => {
       if (task && !ACTIVE_STATUSES.includes(task.status) && task.status !== "DRAFT" && task.status !== "QUEUED") return;
       refresh();
-    }, 1500);
+    }, 2000);
     return () => clearInterval(interval);
   }, [refresh, task?.status]);
 
@@ -120,31 +116,38 @@ export default function TaskDetail() {
       await navigator.clipboard.writeText(JSON.stringify(task.structuredRequirement, null, 2));
       notify("Requirement JSON copied", "success");
     } catch {
-      notify("Copy failed - select the text manually", "error");
+      notify("Copy failed — select the text manually", "error");
     }
   }
 
   if (error) {
     return (
-      <div className="page page-md animate-fade-in">
-        <ErrorState message={error} onRetry={refresh} />
+      <div className="animate-fade-in">
+        <PageHeader title="Task Detail" back={{ to: "/tasks", label: "All tasks" }} />
+        <div className="page page-md">
+          <ErrorState message={error} onRetry={refresh} />
+        </div>
       </div>
     );
   }
+
   if (!task) {
     return (
-      <div className="page page-md animate-fade-in space-y-4">
-        <SkeletonCard />
-        <SkeletonCard />
+      <div className="animate-fade-in">
+        <div className="border-b border-border bg-surface px-8 py-4">
+          <div className="h-4 w-24 skeleton rounded mb-3" />
+          <div className="h-5 w-80 skeleton rounded" />
+        </div>
+        <div className="page page-md space-y-4">
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
       </div>
     );
   }
 
   const stats = logs.find((l) => l.step === "PIPELINE" && l.status === "COMPLETED")?.metadata;
   const isActive = ACTIVE_STATUSES.includes(task.status);
-  // Prefer the dataset's authoritative flag; fall back to log sniffing only
-  // while no dataset exists yet (log-wording inference broke whenever wording
-  // changed - e.g. the new fallback messages).
   const usedMockData = dataset
     ? dataset.usedMockData
     : logs.some((l) => l.message?.toLowerCase().includes("demo"));
@@ -152,95 +155,87 @@ export default function TaskDetail() {
   const pct = (value) => (totalChecked > 0 ? Math.round((value / totalChecked) * 100) : 0);
 
   return (
-    <div className="page page-md animate-fade-in">
+    <div className="animate-fade-in">
       <PageHeader
         back={{ to: "/tasks", label: "All tasks" }}
+        eyebrow="Task"
+        title={task.prompt}
         meta={
           <>
             <span className="tag font-mono" title={task.id}>
               {shortId(task.id, 10)}…
             </span>
-            <span className="text-xs text-slate-400 dark:text-slate-500">
+            <span className="text-[11px] text-ink-lighter">
               Created {relativeTime(task.createdAt)}
             </span>
             {task.retryCount > 0 && <span className="tag">Rerun #{task.retryCount}</span>}
+            <StatusBadge status={task.status} />
+            {usedMockData && (
+              <span className="badge badge-warning">Demo data</span>
+            )}
           </>
         }
-        title={task.prompt}
         actions={
-          <>
-            {usedMockData && <MockDataBadge />}
-            <StatusBadge status={task.status} />
-          </>
+          <div className="flex flex-wrap items-center gap-2">
+            {isActive && (
+              <button
+                className="btn-danger btn-sm"
+                disabled={actionLoading || task.cancelRequested}
+                onClick={handleCancel}
+              >
+                {actionLoading === "cancel" || task.cancelRequested ? (
+                  <>
+                    <span className="spinner" />
+                    Cancelling…
+                  </>
+                ) : (
+                  <>
+                    <IconStop size={13} />
+                    Cancel
+                  </>
+                )}
+              </button>
+            )}
+            {task.status === "FAILED" && (
+              <button className="btn-secondary btn-sm" disabled={actionLoading} onClick={handleRetry}>
+                {actionLoading === "retry" ? (
+                  <><span className="spinner" />Retrying…</>
+                ) : (
+                  <><IconRefresh size={13} />Retry</>
+                )}
+              </button>
+            )}
+            {task.status === "COMPLETED" && (
+              <button className="btn-secondary btn-sm" disabled={actionLoading} onClick={handleRetry}>
+                {actionLoading === "retry" ? (
+                  <><span className="spinner" />Starting…</>
+                ) : (
+                  <><IconRefresh size={13} />Rerun</>
+                )}
+              </button>
+            )}
+            <Link to={`/tasks/${id}/workflow`} className="btn-secondary btn-sm">
+              <IconLayers size={13} />
+              Workflow
+            </Link>
+            {task.status === "COMPLETED" && (
+              <Link to={`/tasks/${id}/dataset`} className="btn-primary btn-sm">
+                <IconTable size={13} />
+                View Dataset
+              </Link>
+            )}
+            {!isActive && (
+              <button
+                className="btn-ghost btn-sm hover:text-danger hover:bg-danger-subtle"
+                onClick={() => setConfirmDelete(true)}
+              >
+                <IconTrash size={13} />
+                Delete
+              </button>
+            )}
+          </div>
         }
       />
-
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        {isActive && (
-          <button className="btn-danger btn-sm" disabled={actionLoading || task.cancelRequested} onClick={handleCancel}>
-            {actionLoading === "cancel" || task.cancelRequested ? (
-              <>
-                <span className="spinner" />
-                Cancelling…
-              </>
-            ) : (
-              <>
-                <IconStop size={15} />
-                Cancel
-              </>
-            )}
-          </button>
-        )}
-        {task.status === "FAILED" && (
-          <button className="btn-secondary btn-sm" disabled={actionLoading} onClick={handleRetry}>
-            {actionLoading === "retry" ? (
-              <>
-                <span className="spinner" />
-                Retrying…
-              </>
-            ) : (
-              <>
-                <IconRefresh size={15} />
-                Retry
-              </>
-            )}
-          </button>
-        )}
-        {task.status === "COMPLETED" && (
-          <button className="btn-secondary btn-sm" disabled={actionLoading} onClick={handleRetry}>
-            {actionLoading === "retry" ? (
-              <>
-                <span className="spinner" />
-                Starting…
-              </>
-            ) : (
-              <>
-                <IconRefresh size={15} />
-                Rerun
-              </>
-            )}
-          </button>
-        )}
-        <Link to={`/tasks/${id}/workflow`} className="btn-secondary btn-sm">
-          <IconLayers size={15} />
-          View Workflow
-        </Link>
-        {task.status === "COMPLETED" && (
-          <Link to={`/tasks/${id}/dataset`} className="btn-accent btn-sm">
-            <IconTable size={15} />
-            View Dataset
-          </Link>
-        )}
-        {!isActive && (
-          <button
-            className="btn-ghost btn-sm ml-auto hover:text-red-600 dark:hover:text-red-400"
-            onClick={() => setConfirmDelete(true)}
-          >
-            <IconTrash size={15} />
-            Delete
-          </button>
-        )}
-      </div>
 
       <ConfirmDialog
         open={confirmDelete}
@@ -253,171 +248,177 @@ export default function TaskDetail() {
         onConfirm={handleDelete}
       />
 
-      <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-        <section className="card">
+      <div className="page page-md">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          {/* Pipeline checklist */}
+          <section className="card">
+            <div className="panel-head">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-surface-active text-ink-muted">
+                  <IconActivity size={14} />
+                </span>
+                <div>
+                  <h2 className="section-title">Pipeline</h2>
+                  <p className="section-sub">Stage-by-stage execution</p>
+                </div>
+              </div>
+              {isActive && (
+                <span className="badge badge-accent">live</span>
+              )}
+            </div>
+            <div className="p-5">
+              <PipelineChecklist logs={logs} taskStatus={task.status} />
+            </div>
+          </section>
+
+          {/* Statistics */}
+          <section className="card">
+            <div className="panel-head">
+              <div>
+                <h2 className="section-title">Record Statistics</h2>
+                <p className="section-sub">Counts from the last completed run</p>
+              </div>
+              {sourceHealth && (
+                <Link to="/sources" className="btn-ghost btn-xs">
+                  Source health
+                  <IconArrowUpRight size={12} />
+                </Link>
+              )}
+            </div>
+
+            <div className="p-5">
+              {stats ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    <div className="stat-tile">
+                      <p className="stat-label">Discovered</p>
+                      <p className="stat-value">{formatNumber(stats.discovered)}</p>
+                    </div>
+                    <div className="stat-tile">
+                      <p className="stat-label">Valid</p>
+                      <p className="stat-value text-success">{formatNumber(stats.valid)}</p>
+                    </div>
+                    <div className="stat-tile">
+                      <p className="stat-label">Partial</p>
+                      <p className="stat-value text-warning">{formatNumber(stats.partial)}</p>
+                    </div>
+                    <div className="stat-tile">
+                      <p className="stat-label">Invalid</p>
+                      <p className="stat-value text-danger">{formatNumber(stats.invalid)}</p>
+                    </div>
+                    <div className="stat-tile">
+                      <p className="stat-label">Duplicates</p>
+                      <p className="stat-value">{formatNumber(stats.duplicates)}</p>
+                    </div>
+                    <div className="stat-tile">
+                      <p className="stat-label">Final records</p>
+                      <p className="stat-value text-accent">{formatNumber(stats.final)}</p>
+                    </div>
+                  </div>
+
+                  {totalChecked > 0 && (
+                    <div className="mt-4">
+                      <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                        <span>Validation mix</span>
+                        <span className="tabular-nums">{formatNumber(totalChecked)} checked</span>
+                      </div>
+                      <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-surface-active">
+                        <span className="bg-success" style={{ width: `${pct(stats.valid || 0)}%` }} />
+                        <span className="bg-warning" style={{ width: `${pct(stats.partial || 0)}%` }} />
+                        <span className="bg-danger" style={{ width: `${pct(stats.invalid || 0)}%` }} />
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-1.5 w-1.5 rounded-full bg-success" /> Valid {pct(stats.valid || 0)}%
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-1.5 w-1.5 rounded-full bg-warning" /> Partial {pct(stats.partial || 0)}%
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-1.5 w-1.5 rounded-full bg-danger" /> Invalid {pct(stats.invalid || 0)}%
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-col items-center gap-2 py-8 text-center">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-hover text-ink-muted">
+                    <IconActivity size={16} />
+                  </span>
+                  <p className="text-[12px] text-ink-muted">
+                    Statistics will appear once collection finishes.
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Structured Requirement */}
+        {task.structuredRequirement && (
+          <section className="card mt-5">
+            <div className="panel-head">
+              <div>
+                <h2 className="section-title">Structured Requirement</h2>
+                <p className="section-sub">The specification the AI extracted from your prompt</p>
+              </div>
+              <button type="button" className="btn-secondary btn-xs" onClick={copyRequirement}>
+                <IconCopy size={12} />
+                Copy JSON
+              </button>
+            </div>
+            <div className="p-5">
+              <pre className="scroll-thin max-h-72 overflow-auto rounded-md border border-border bg-surface-hover p-4 font-mono text-[12px] leading-relaxed text-ink-muted">
+                {JSON.stringify(task.structuredRequirement, null, 2)}
+              </pre>
+            </div>
+          </section>
+        )}
+
+        {/* Execution Log */}
+        <section className="card mt-5">
           <div className="panel-head">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-                <IconActivity size={16} />
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-surface-active text-ink-muted">
+                <IconTerminal size={14} />
               </span>
               <div>
-                <h2 className="section-title">Pipeline</h2>
-                <p className="section-sub">Stage-by-stage execution state</p>
+                <h2 className="section-title">Execution Log</h2>
+                <p className="section-sub">Step-by-step messages from the worker</p>
               </div>
             </div>
-            {isActive && (
-              <span className="tag bg-accent/10 text-accent-700 dark:bg-accent/15 dark:text-accent-300">live</span>
-            )}
+            <span className="tag tabular-nums">{logs.length} entries</span>
           </div>
-          <div className="p-5">
-            <PipelineChecklist logs={logs} taskStatus={task.status} />
-          </div>
-        </section>
-
-        <section className="card">
-          <div className="panel-head">
-            <div>
-              <h2 className="section-title">Statistics</h2>
-              <p className="section-sub">Record counts from the last completed run</p>
-            </div>
-            {sourceHealth && (
-              <Link to="/sources" className="btn-ghost btn-xs">
-                Source health
-                <IconArrowUpRight size={13} />
-              </Link>
-            )}
-          </div>
-
-          <div className="p-5">
-            {stats ? (
-              <>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <div className="stat-tile">
-                    <p className="stat-label">Discovered</p>
-                    <p className="stat-value">{formatNumber(stats.discovered)}</p>
-                  </div>
-                  <div className="stat-tile">
-                    <p className="stat-label">Valid</p>
-                    <p className="stat-value text-emerald-600 dark:text-emerald-400">{formatNumber(stats.valid)}</p>
-                  </div>
-                  <div className="stat-tile">
-                    <p className="stat-label">Partial</p>
-                    <p className="stat-value text-amber-600 dark:text-amber-400">{formatNumber(stats.partial)}</p>
-                  </div>
-                  <div className="stat-tile">
-                    <p className="stat-label">Invalid</p>
-                    <p className="stat-value text-red-600 dark:text-red-400">{formatNumber(stats.invalid)}</p>
-                  </div>
-                  <div className="stat-tile">
-                    <p className="stat-label">Duplicates</p>
-                    <p className="stat-value">{formatNumber(stats.duplicates)}</p>
-                  </div>
-                  <div className="stat-tile">
-                    <p className="stat-label">Final records</p>
-                    <p className="stat-value">{formatNumber(stats.final)}</p>
-                  </div>
-                </div>
-
-                {totalChecked > 0 && (
-                  <div className="mt-5">
-                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                      <span>Validation mix</span>
-                      <span className="tabular-nums">{formatNumber(totalChecked)} checked</span>
-                    </div>
-                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <span className="bg-emerald-500" style={{ width: `${pct(stats.valid || 0)}%` }} />
-                      <span className="bg-amber-500" style={{ width: `${pct(stats.partial || 0)}%` }} />
-                      <span className="bg-red-500" style={{ width: `${pct(stats.invalid || 0)}%` }} />
-                    </div>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500" /> Valid {pct(stats.valid || 0)}%
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-amber-500" /> Partial {pct(stats.partial || 0)}%
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-red-500" /> Invalid {pct(stats.invalid || 0)}%
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </>
+          <div className="scroll-thin max-h-72 overflow-y-auto">
+            {logs.length === 0 ? (
+              <p className="p-5 text-[12px] text-ink-muted">No log entries yet.</p>
             ) : (
-              <div className="flex flex-col items-center gap-2 py-8 text-center">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
-                  <IconActivity size={18} />
-                </span>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Statistics will appear once collection finishes.
-                </p>
-              </div>
+              <ul>
+                {logs.map((log) => (
+                  <li
+                    key={log.id}
+                    className="flex items-start gap-3 border-b border-border px-4 py-2.5 last:border-0 hover:bg-surface-hover"
+                  >
+                    <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${logDot(log.status)}`} />
+                    <span className="w-24 shrink-0 truncate font-mono text-[10px] uppercase text-ink-lighter">
+                      {log.step}
+                    </span>
+                    <span className={`min-w-0 flex-1 text-[12px] leading-relaxed ${logTone(log.status)}`}>
+                      {log.message}
+                    </span>
+                    {log.createdAt && (
+                      <span className="hidden shrink-0 font-mono text-[11px] tabular-nums text-ink-lighter sm:block">
+                        {formatTime(log.createdAt)}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </section>
       </div>
-
-      {task.structuredRequirement && (
-        <section className="card mt-6">
-          <div className="panel-head">
-            <div>
-              <h2 className="section-title">Structured Requirement</h2>
-              <p className="section-sub">The specification the AI extracted from your prompt</p>
-            </div>
-            <button type="button" className="btn-secondary btn-xs" onClick={copyRequirement}>
-              <IconCopy size={13} />
-              Copy JSON
-            </button>
-          </div>
-          <div className="p-5">
-            <pre className="scroll-thin max-h-80 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-4 font-mono text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
-              {JSON.stringify(task.structuredRequirement, null, 2)}
-            </pre>
-          </div>
-        </section>
-      )}
-
-      <section className="card mt-6">
-        <div className="panel-head">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-              <IconTerminal size={16} />
-            </span>
-            <div>
-              <h2 className="section-title">Execution Log</h2>
-              <p className="section-sub">Raw step-by-step messages from the worker</p>
-            </div>
-          </div>
-          <span className="tag tabular-nums">{logs.length} entries</span>
-        </div>
-        <div className="scroll-thin max-h-80 overflow-y-auto p-2">
-          {logs.length === 0 ? (
-            <p className="p-3 text-sm text-slate-500 dark:text-slate-400">No log entries yet.</p>
-          ) : (
-            <ul className="space-y-0.5">
-              {logs.map((log) => (
-                <li
-                  key={log.id}
-                  className="flex items-start gap-3 rounded-md px-3 py-2 transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                >
-                  <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${logDot(log.status)}`} />
-                  <span className="w-28 shrink-0 truncate font-mono text-[11px] uppercase text-slate-400 dark:text-slate-500">
-                    {log.step}
-                  </span>
-                  <span className={`min-w-0 flex-1 text-xs leading-relaxed ${logTone(log.status)}`}>
-                    {log.message}
-                  </span>
-                  {log.createdAt && (
-                    <span className="hidden shrink-0 font-mono text-[11px] tabular-nums text-slate-400 sm:block dark:text-slate-500">
-                      {formatTime(log.createdAt)}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
     </div>
   );
 }

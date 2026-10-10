@@ -1,26 +1,32 @@
 import { Link } from "react-router-dom";
 import { IconArrowLeft } from "./icons.jsx";
 
-// Single source of truth for page titles, descriptions, back links and the
-// primary action row - keeps every screen aligned on the same rhythm.
-export default function PageHeader({ eyebrow, title, description, actions, back, meta, className = "" }) {
+export default function PageHeader({ eyebrow, title, description, actions, back, meta }) {
   return (
-    <header className={className}>
+    <div className="border-b border-border bg-surface px-4 py-5 sm:px-6 lg:px-8">
       {back && (
-        <Link to={back.to} className="back-link mb-4">
-          <IconArrowLeft size={15} />
-          {back.label || "Back"}
+        <Link to={back.to} className="back-link mb-4 inline-flex">
+          <IconArrowLeft size={14} />
+          {back.label}
         </Link>
       )}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          {eyebrow && <p className="eyebrow">{eyebrow}</p>}
           <h1 className="page-title">{title}</h1>
           {description && <p className="page-sub">{description}</p>}
-          {meta && <div className="mt-3 flex flex-wrap items-center gap-2">{meta}</div>}
+          {meta && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {meta}
+            </div>
+          )}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
+        {actions && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {actions}
+          </div>
+        )}
       </div>
-    </header>
+    </div>
   );
 }

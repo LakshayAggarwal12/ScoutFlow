@@ -1,202 +1,215 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Logo from "../components/Logo.jsx";
+import ThemeToggle from "../components/ThemeToggle.jsx";
+import { IconSparkles, IconArrowRight, IconTarget, IconDatabase, IconActivity, IconLayers, IconTerminal } from "../components/icons.jsx";
 
-const STEPS = [
-  {
-    icon: "📝",
-    title: "Describe in plain language",
-    desc: "Tell ScoutFlow what data you need - jobs, startups, research, contacts - in natural language.",
-  },
-  {
-    icon: "🤖",
-    title: "AI plans the workflow",
-    desc: "The AI parses your requirement, designs a multi-step collection workflow, and runs it in the background.",
-  },
-  {
-    icon: "🔍",
-    title: "Real data collected & cleaned",
-    desc: "Sources are hit, data extracted, deduplicated, validated, and scored for confidence - automatically.",
-  },
-  {
-    icon: "📊",
-    title: "Explore & export",
-    desc: "Browse records with search/filter/sort, view source provenance, and export to CSV, JSON or XLSX.",
-  },
-];
-
-const FEATURES = [
-  { label: "Multi-source collection", desc: "Combines public APIs and configurable search providers" },
-  { label: "AI-powered extraction", desc: "Groq LLM structures raw content into typed fields" },
-  { label: "Deduplication", desc: "Explainable key-based dedup removes noise before storage" },
-  { label: "Validation & confidence", desc: "Rule-based validation scores every record 0–1" },
-  { label: "Full provenance", desc: "Every record links back to its source URL" },
-  { label: "Dataset versioning", desc: "Each re-run creates a new version - compare anytime" },
-  { label: "Background workers", desc: "BullMQ queue with retries, cancellation, status polling" },
-  { label: "Export anywhere", desc: "CSV, JSON, and XLSX with one click" },
+const PIPELINE_STEPS = [
+  { id: 1, label: "Intent", desc: "Natural language requirement", icon: <IconTerminal size={16} /> },
+  { id: 2, label: "Plan", desc: "AI workflow orchestration", icon: <IconActivity size={16} /> },
+  { id: 3, label: "Collect", desc: "Multi-source discovery", icon: <IconTarget size={16} /> },
+  { id: 4, label: "Structure", desc: "Entity extraction & schema", icon: <IconLayers size={16} /> },
+  { id: 5, label: "Dataset", desc: "Validated and deduplicated", icon: <IconDatabase size={16} /> },
 ];
 
 export default function Landing() {
-  return (
-    <div className="min-h-screen bg-slate-950 text-white relative overflow-hidden">
-      {/* Dynamic Backgrounds */}
-      <div className="absolute inset-0 z-0 pointer-events-none">
-        <div className="absolute top-0 inset-x-0 h-[600px] glow-accent" />
-        <div className="absolute inset-0 grid-pattern opacity-40" />
-      </div>
+  const [activeStep, setActiveStep] = useState(1);
 
-      {/* Nav */}
-      <header className="border-b border-white/10 sticky top-0 z-30 bg-slate-950/60 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
-            <Logo size={28} />
-            <span className="font-bold tracking-tight text-white text-lg">ScoutFlow</span>
+  // Simple interval to cycle through steps for the interactive hero diagram
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActiveStep((prev) => (prev >= 5 ? 1 : prev + 1));
+    }, 2500);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-background text-ink font-sans selection:bg-accent-subtle selection:text-accent-text">
+      {/* Navigation */}
+      <header className="sticky top-0 z-40 border-b border-border bg-background px-6 py-4 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Logo size={24} className="text-accent" />
+            <span className="text-sm font-semibold tracking-wide">ScoutFlow</span>
           </div>
-          <div className="flex items-center gap-4">
-            <Link to="/login" className="text-sm font-medium text-slate-300 hover:text-white transition-colors duration-150">
+          
+          <div className="flex items-center gap-4 sm:gap-6">
+            <ThemeToggle />
+            <div className="hidden h-4 w-px bg-border sm:block" />
+            <Link to="/login" className="text-sm font-medium text-ink-muted hover:text-ink transition-colors">
               Log in
             </Link>
-            <Link
-              to="/register"
-              className="text-sm bg-accent hover:bg-accent-400 text-white px-5 py-2 rounded-full font-medium transition-all duration-300 shadow-[0_0_15px_rgba(99,102,241,0.5)] hover:shadow-[0_0_25px_rgba(99,102,241,0.7)] hover:-translate-y-0.5"
-            >
+            <Link to="/register" className="btn-primary">
               Get Started
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="relative z-10 max-w-6xl mx-auto px-6 pt-32 pb-24 text-center">
-        <div className="inline-flex items-center gap-2 bg-accent-900/40 border border-accent-500/30 text-accent-300 text-xs font-semibold px-4 py-2 rounded-full mb-10 shadow-inner backdrop-blur-sm animate-fade-in">
-          <span className="w-2 h-2 rounded-full bg-accent-400 animate-pulse" />
-          Next-Gen Data Collection
-        </div>
-        <h1 className="text-5xl sm:text-7xl font-extrabold tracking-tight leading-tight text-white max-w-4xl mx-auto animate-slide-up">
-          Turn any request into a <br/>
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent-400 to-fuchsia-400">
-            structured dataset
-          </span>
-        </h1>
-        <p className="mt-8 text-lg sm:text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed animate-fade-in" style={{ animationDelay: '150ms' }}>
-          Describe what you need in plain English. ScoutFlow&apos;s AI pipeline collects, cleans,
-          deduplicates, and validates the data - then delivers a searchable, exportable dataset.
-        </p>
-        <div className="mt-12 flex flex-col sm:flex-row items-center justify-center gap-5 animate-slide-up" style={{ animationDelay: '300ms' }}>
-          <Link
-            to="/register"
-            className="bg-gradient-to-r from-accent-600 to-accent px-8 py-4 rounded-full font-bold text-base transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_10px_40px_-10px_rgba(99,102,241,0.8)] w-full sm:w-auto text-center"
-          >
-            Start Building Free
-          </Link>
-          <Link
-            to="/login"
-            className="bg-slate-900/50 backdrop-blur-sm border border-white/10 hover:border-white/30 hover:bg-slate-800 text-slate-300 hover:text-white px-8 py-4 rounded-full font-bold text-base transition-all duration-300 w-full sm:w-auto text-center"
-          >
-            Sign In
-          </Link>
-        </div>
-
-        {/* Floating Example prompt card */}
-        <div className="mt-20 max-w-3xl mx-auto animate-fade-in" style={{ animationDelay: '450ms' }}>
-          <div className="bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-8 text-left shadow-2xl relative overflow-hidden group hover:border-accent-500/50 transition-colors duration-500">
-            <div className="absolute top-0 right-0 p-32 bg-accent-500/10 blur-[100px] rounded-full group-hover:bg-accent-500/20 transition-all duration-500" />
-            <p className="text-xs text-accent-400 mb-4 font-mono uppercase tracking-widest font-semibold flex items-center gap-2">
-              <IconSparkles size={14} /> Example request
+      {/* Hero Section */}
+      <section className="relative overflow-hidden border-b border-border bg-surface">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 lg:grid-cols-2">
+          {/* Left: Copy */}
+          <div className="flex flex-col justify-center px-6 py-20 lg:px-12 lg:py-32 xl:px-20 animate-slide-in-left">
+            <div className="mb-6 flex items-center gap-2">
+              <span className="badge badge-accent"><IconSparkles size={12} className="mr-1" /> Autonomous Data Collection</span>
+            </div>
+            
+            <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl xl:text-6xl text-ink">
+              From a question to a dataset.<br className="hidden lg:block" />
+              <span className="text-ink-muted"> Without building another scraper.</span>
+            </h1>
+            
+            <p className="mt-6 max-w-lg text-base leading-relaxed text-ink-muted sm:text-lg">
+              Describe the information you need. ScoutFlow plans the workflow, collects data from relevant sources, validates the results, and brings everything into one traceable dataset.
             </p>
-            <p className="text-slate-200 text-lg leading-relaxed font-medium">
-              &ldquo;Find 50 remote backend engineering jobs posted in the last 7 days. Return company name, role, location, salary range, posting date, and application URL.&rdquo;
-            </p>
-            <div className="mt-8 flex items-center gap-3 flex-wrap">
-              <span className="text-xs bg-emerald-950/60 text-emerald-400 border border-emerald-800/50 px-3 py-1 rounded-full font-medium shadow-sm">17 records collected</span>
-              <span className="text-xs bg-accent-950/60 text-accent-400 border border-accent-800/50 px-3 py-1 rounded-full font-medium shadow-sm">0 duplicates</span>
-              <span className="text-xs bg-slate-800/80 text-slate-300 border border-white/5 px-3 py-1 rounded-full font-medium">Confidence 0.95</span>
-              <span className="text-xs bg-slate-800/80 text-slate-300 border border-white/5 px-3 py-1 rounded-full font-medium">CSV · JSON · XLSX</span>
+            
+            <div className="mt-10 flex flex-wrap items-center gap-4">
+              <Link to="/register" className="btn-primary btn-lg group">
+                Start Collecting
+                <IconArrowRight size={16} className="ml-1 transition-transform group-hover:translate-x-1" />
+              </Link>
+              <a href="#how-it-works" className="btn-secondary btn-lg">
+                See How It Works
+              </a>
+            </div>
+          </div>
+          
+          {/* Right: Interactive Diagram */}
+          <div className="relative flex items-center justify-center border-l-0 border-border bg-surface-hover p-6 lg:border-l lg:p-12">
+            <div className="w-full max-w-md animate-fade-in" style={{ animationDelay: '200ms' }}>
+              <div className="card overflow-hidden">
+                <div className="border-b border-border bg-surface px-4 py-3 flex items-center gap-2">
+                  <div className="flex gap-1.5">
+                    <div className="h-2.5 w-2.5 rounded-full bg-border-strong" />
+                    <div className="h-2.5 w-2.5 rounded-full bg-border-strong" />
+                    <div className="h-2.5 w-2.5 rounded-full bg-border-strong" />
+                  </div>
+                  <div className="ml-2 text-[11px] font-mono text-ink-muted">pipeline_execution_trace</div>
+                </div>
+                
+                <div className="p-5">
+                  <div className="mb-6">
+                    <p className="eyebrow mb-2">Requirement Input</p>
+                    <div className="rounded-md border border-border bg-surface-hover px-4 py-3 text-sm italic text-ink-muted">
+                      "Find remote backend engineers with Rust experience who contributed to open source last month."
+                    </div>
+                  </div>
+                  
+                  <div className="relative">
+                    {/* Connecting Line */}
+                    <div className="absolute bottom-4 left-[15px] top-4 w-px bg-border" />
+                    
+                    <div className="flex flex-col gap-4">
+                      {PIPELINE_STEPS.map((step) => {
+                        const isActive = step.id === activeStep;
+                        const isPast = step.id < activeStep;
+                        return (
+                          <div key={step.id} className="relative flex items-start gap-4 transition-all duration-300">
+                            <div className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-300 ${
+                              isActive ? "border-accent bg-accent-subtle text-accent-text ring-4 ring-accent-subtle" :
+                              isPast ? "border-border-strong bg-surface-active text-ink" :
+                              "border-border bg-surface text-ink-muted"
+                            }`}>
+                              {step.icon}
+                            </div>
+                            <div className={`flex flex-col pt-1 transition-opacity duration-300 ${isActive || isPast ? "opacity-100" : "opacity-40"}`}>
+                              <span className={`text-sm font-semibold ${isActive ? "text-accent-text" : "text-ink"}`}>
+                                {step.label}
+                              </span>
+                              <span className="text-xs text-ink-muted">{step.desc}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* How it works */}
-      <section className="relative z-10 border-t border-white/5 py-24 bg-slate-950/50">
-        <div className="max-w-6xl mx-auto px-6">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-16 text-white">The Collection Pipeline</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {STEPS.map((step, i) => (
-              <div key={i} className="bg-slate-900/40 backdrop-blur-md border border-white/10 rounded-2xl p-8 hover:-translate-y-2 hover:bg-slate-900/80 hover:border-accent-500/30 transition-all duration-300 group">
-                <div className="text-4xl mb-6 transform group-hover:scale-110 transition-transform duration-300 origin-bottom-left">{step.icon}</div>
-                <div className="text-xs font-mono text-accent-400 mb-3 tracking-widest uppercase font-semibold">Phase {i + 1}</div>
-                <h3 className="font-semibold text-white mb-3 text-lg">{step.title}</h3>
-                <p className="text-sm text-slate-400 leading-relaxed">{step.desc}</p>
+      {/* Product Explanation */}
+      <section id="how-it-works" className="border-b border-border bg-background py-24 sm:py-32">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2 className="eyebrow mb-3 text-accent">Intelligence Architecture</h2>
+            <p className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Engineered for precision.</p>
+            <p className="mt-4 text-lg leading-relaxed text-ink-muted">
+              Data collection usually involves maintaining fragile scrapers, writing normalization scripts, and manually deduplicating records. ScoutFlow replaces all of that with one intelligent pipeline.
+            </p>
+          </div>
+          
+          <div className="mx-auto mt-16 max-w-5xl">
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+              {/* Feature 1 */}
+              <div className="card card-pad card-hover flex flex-col items-start text-left">
+                <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-surface-active text-ink">
+                  <IconTarget size={20} />
+                </div>
+                <h3 className="text-base font-semibold text-ink">Multi-Source Discovery</h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                  The AI identifies the best APIs, search engines, and web sources for your request. It automatically paginates and handles rate limits.
+                </p>
               </div>
-            ))}
+              
+              {/* Feature 2 */}
+              <div className="card card-pad card-hover flex flex-col items-start text-left">
+                <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-surface-active text-ink">
+                  <IconLayers size={20} />
+                </div>
+                <h3 className="text-base font-semibold text-ink">Semantic Extraction</h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                  Unstructured data is mapped into a strict schema. We use LLMs for extraction, guaranteeing typed, structured fields ready for analysis.
+                </p>
+              </div>
+              
+              {/* Feature 3 */}
+              <div className="card card-pad card-hover flex flex-col items-start text-left">
+                <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-surface-active text-ink">
+                  <IconDatabase size={20} />
+                </div>
+                <h3 className="text-base font-semibold text-ink">Automated Curation</h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                  Records are deterministically deduplicated and validated against rules. You receive a clean dataset, with provenance links attached to every row.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Features */}
-      <section className="relative z-10 border-t border-white/5 py-24">
-        <div className="absolute inset-0 grid-pattern opacity-20 pointer-events-none" />
-        <div className="max-w-6xl mx-auto px-6 relative">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-16 text-white">Built for scale and precision</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {FEATURES.map((f) => (
-              <div key={f.label} className="bg-slate-900/50 backdrop-blur-sm border border-white/5 rounded-xl p-6 hover:border-white/15 transition-colors duration-300">
-                <p className="text-base font-semibold text-white mb-2">{f.label}</p>
-                <p className="text-sm text-slate-400 leading-relaxed">{f.desc}</p>
-              </div>
-            ))}
+      {/* Final CTA */}
+      <section className="bg-surface py-24 sm:py-32">
+        <div className="mx-auto max-w-4xl px-6 text-center lg:px-8">
+          <h2 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+            Stop building scrapers.<br /> Start collecting intelligence.
+          </h2>
+          <p className="mt-6 text-lg leading-relaxed text-ink-muted">
+            Join researchers, data engineers, and analysts who use ScoutFlow to automate their data acquisition pipelines.
+          </p>
+          <div className="mt-10 flex items-center justify-center gap-4">
+            <Link to="/register" className="btn-primary btn-lg">
+              Create Free Account
+            </Link>
           </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="relative z-10 border-t border-white/5 py-32 text-center overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-3xl h-[400px] bg-accent-600/20 blur-[120px] rounded-full pointer-events-none" />
-        <div className="max-w-2xl mx-auto px-6 relative">
-          <h2 className="text-4xl md:text-5xl font-extrabold mb-6 tracking-tight text-white">Ready to streamline your data?</h2>
-          <p className="text-lg text-slate-400 mb-10 leading-relaxed">Create an account and run your first AI workflow in under a minute. No credit card required.</p>
-          <Link
-            to="/register"
-            className="inline-block bg-white text-ink px-10 py-4 rounded-full font-bold text-base transition-all duration-300 hover:bg-slate-200 hover:shadow-[0_0_30px_rgba(255,255,255,0.3)] hover:-translate-y-1"
-          >
-            Start Your First Task
-          </Link>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-white/10 py-10 bg-slate-950">
-        <div className="max-w-6xl mx-auto px-6 flex items-center justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3 text-slate-400 font-medium text-sm">
-            <Logo size={20} />
+      <footer className="border-t border-border bg-background py-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 sm:flex-row">
+          <div className="flex items-center gap-2 text-sm font-medium text-ink-muted">
+            <Logo size={16} className="text-ink-muted" />
             <span>ScoutFlow &copy; {new Date().getFullYear()}</span>
           </div>
-          <p className="text-xs text-slate-600">Built with Node.js, Python FastAPI, Groq, Neon PostgreSQL, React</p>
+          <div className="text-xs text-ink-lighter">
+            A research instrument for structured data intelligence.
+          </div>
         </div>
       </footer>
     </div>
-  );
-}
-
-function IconSparkles({ size = 24, className = "" }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
-      <path d="M5 3v4" />
-      <path d="M19 17v4" />
-      <path d="M3 5h4" />
-      <path d="M17 19h4" />
-    </svg>
   );
 }

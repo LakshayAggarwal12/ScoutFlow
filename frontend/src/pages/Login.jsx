@@ -3,6 +3,8 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import Logo from "../components/Logo.jsx";
+import ThemeToggle from "../components/ThemeToggle.jsx";
+import { IconArrowLeft, IconDatabase } from "../components/icons.jsx";
 
 export default function Login() {
   const { login } = useAuth();
@@ -37,77 +39,113 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-        {/* Logo */}
-        <div className="flex items-center justify-center gap-2.5 mb-8">
-          <Logo size={32} />
-          <span className="text-white font-semibold text-lg tracking-tight">ScoutFlow</span>
+    <div className="flex min-h-screen bg-background font-sans">
+      {/* Left Panel: Branding / Visual */}
+      <div className="hidden w-1/2 flex-col justify-between border-r border-border bg-surface-hover p-12 lg:flex">
+        <div>
+          <Link to="/" className="inline-flex items-center gap-2 text-ink transition-opacity hover:opacity-80">
+            <Logo size={28} className="text-accent" />
+            <span className="text-base font-semibold tracking-wide">ScoutFlow</span>
+          </Link>
         </div>
+        
+        <div className="max-w-md animate-fade-in">
+          <div className="mb-6 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-surface shadow-sm border border-border">
+            <IconDatabase size={24} className="text-accent" />
+          </div>
+          <h2 className="text-3xl font-semibold tracking-tight text-ink">
+            Intelligence at scale
+          </h2>
+          <p className="mt-4 text-lg leading-relaxed text-ink-muted">
+            Access your research pipelines, manage automated data collections, and explore your generated datasets.
+          </p>
+        </div>
+        
+        <div className="flex items-center gap-4 text-sm font-medium text-ink-muted">
+          <ThemeToggle />
+          <span>ScoutFlow System</span>
+        </div>
+      </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-8">
-          <h1 className="text-xl font-semibold text-white mb-1">Welcome back</h1>
-          <p className="text-sm text-slate-400 mb-6">Log in to access your datasets</p>
+      {/* Right Panel: Form */}
+      <div className="flex w-full flex-col justify-center px-6 py-12 lg:w-1/2 lg:px-24">
+        <div className="mx-auto w-full max-w-sm animate-slide-up">
+          {/* Mobile Header (Hidden on Desktop) */}
+          <div className="mb-10 flex items-center justify-between lg:hidden">
+            <Link to="/" className="inline-flex items-center gap-2 text-ink">
+              <Logo size={24} className="text-accent" />
+              <span className="font-semibold tracking-wide">ScoutFlow</span>
+            </Link>
+            <ThemeToggle />
+          </div>
+
+          <div className="mb-8">
+            <Link to="/" className="mb-6 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink lg:hidden">
+              <IconArrowLeft size={14} /> Back to home
+            </Link>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">Sign in</h1>
+            <p className="mt-2 text-sm text-ink-muted">Continue to your workspace</p>
+          </div>
 
           {error && (
-            <div className="mb-4 p-3 bg-red-950/50 border border-red-800/60 rounded-lg text-red-300 text-sm">
+            <div className="mb-6 flex items-center gap-3 rounded-md border border-danger-subtle bg-danger-subtle p-3 text-sm text-danger-text">
+              <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5" htmlFor="login-email">
-                Email
+              <label className="label" htmlFor="login-email">
+                Work Email
               </label>
               <input
                 id="login-email"
                 type="email"
                 autoComplete="email"
-                className="w-full bg-slate-800 border border-slate-700 text-white placeholder-slate-500 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-colors"
-                placeholder="you@example.com"
+                className="input"
+                placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5" htmlFor="login-password">
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="label mb-0" htmlFor="login-password">
+                  Password
+                </label>
+                {/* Optional: Add forgot password link here later */}
+              </div>
               <input
                 id="login-password"
                 type="password"
                 autoComplete="current-password"
-                className="w-full bg-slate-800 border border-slate-700 text-white placeholder-slate-500 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-colors"
+                className="input mt-1.5"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
             </div>
+            
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-lg text-sm transition-colors duration-150 flex items-center justify-center gap-2 mt-2"
+              className="btn-primary w-full py-2.5 mt-2 text-sm"
             >
-              {loading && <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-              {loading ? "Logging in…" : "Log In"}
+              {loading && <span className="spinner mr-2" />}
+              {loading ? "Authenticating…" : "Sign In"}
             </button>
           </form>
-        </div>
 
-        <p className="text-center text-sm text-slate-500 mt-6">
-          Don&apos;t have an account?{" "}
-          <Link to="/register" className="text-blue-400 hover:text-blue-300 font-medium transition-colors">
-            Sign up free
-          </Link>
-        </p>
-        <p className="text-center mt-3">
-          <Link to="/" className="text-xs text-slate-600 hover:text-slate-400 transition-colors">
-            ← Back to home
-          </Link>
-        </p>
+          <p className="mt-8 text-center text-sm text-ink-muted">
+            Don't have an account?{" "}
+            <Link to="/register" className="font-medium text-accent hover:text-accent-hover hover:underline underline-offset-4">
+              Request access
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

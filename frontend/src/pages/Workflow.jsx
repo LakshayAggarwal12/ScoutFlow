@@ -87,7 +87,7 @@ export default function Workflow() {
       />
 
       {versions.length > 1 && (
-        <p className="mt-3 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-3 flex items-start gap-2 text-[12px] text-ink-muted">
           <IconLayers size={14} className="mt-0.5 shrink-0" />
           {versions.length} plan versions exist for this task - one per run/rerun. Revisit any earlier one above.
         </p>
@@ -109,12 +109,12 @@ export default function Workflow() {
         <div className="mt-6">
           <div className="card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-active text-ink-muted">
                 <IconTable size={16} />
               </span>
               <div>
-                <p className="text-sm font-medium text-ink dark:text-slate-100">{steps.length} planned steps</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-[13px] font-medium text-ink">{steps.length} planned steps</p>
+                <p className="text-[12px] text-ink-muted">
                   Executed in order, with checkpoints between stages
                 </p>
               </div>
@@ -136,17 +136,17 @@ export default function Workflow() {
                     <span
                       aria-hidden="true"
                       className={`absolute left-[15px] top-[38px] h-[calc(100%-2rem)] w-px ${
-                        isDone ? "bg-emerald-200 dark:bg-emerald-900/70" : "bg-slate-200 dark:bg-slate-800"
+                        isDone ? "bg-success-subtle" : "bg-border-strong"
                       }`}
                     />
                   )}
                   <span
-                    className={`relative z-10 mt-1 flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold transition-colors duration-200 ${
+                    className={`relative z-10 mt-1 flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold transition-colors duration-150 ${
                       isDone
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-400"
+                        ? "border-success-subtle bg-success-subtle text-success-text"
                         : isActive
-                          ? "border-accent/30 bg-accent/10 text-accent ring-4 ring-accent/10"
-                          : "border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500"
+                          ? "border-accent-subtle bg-accent-subtle text-accent-text ring-2 ring-accent-subtle"
+                          : "border-border bg-surface text-ink-lighter"
                     }`}
                   >
                     {isDone ? (
@@ -159,24 +159,24 @@ export default function Workflow() {
                   </span>
 
                   <div
-                    className={`card mb-3 w-full min-w-0 px-4 py-3.5 transition-all duration-200 ${
-                      isActive ? "border-accent/40 ring-1 ring-accent/20" : ""
+                    className={`card mb-3 w-full min-w-0 px-4 py-3.5 transition-all duration-150 ${
+                      isActive ? "border-accent ring-1 ring-accent-subtle" : ""
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-ink dark:text-slate-100">
+                        <p className="text-[13px] font-medium text-ink">
                           {STEP_LABELS[step.type] || step.type}
                         </p>
                         {step.purpose && (
-                          <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-muted">
                             {step.purpose}
                           </p>
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         {isActive && (
-                          <span className="tag bg-accent/10 text-accent-700 dark:bg-accent/15 dark:text-accent-300">
+                          <span className="tag bg-accent-subtle text-accent-text">
                             running
                           </span>
                         )}
@@ -185,7 +185,7 @@ export default function Workflow() {
                     </div>
 
                     {step.fields && step.fields.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
                         {step.fields.map((field) => (
                           <span key={field} className="tag">
                             {field}

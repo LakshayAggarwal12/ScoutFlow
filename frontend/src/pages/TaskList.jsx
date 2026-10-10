@@ -16,7 +16,6 @@ import { formatNumber, relativeTime, shortId } from "../lib/format.js";
 const PAGE_SIZE = 20;
 const STATUSES = ["", "PLANNING", "QUEUED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"];
 const ACTIVE = ["PLANNING", "QUEUED", "RUNNING"];
-const ROW_GRID = "md:grid md:grid-cols-[minmax(0,1fr)_140px_140px_170px] md:items-center md:gap-4";
 
 export default function TaskList() {
   const navigate = useNavigate();
@@ -44,7 +43,7 @@ export default function TaskList() {
   useEffect(() => {
     const hasActive = data?.items?.some((t) => ACTIVE.includes(t.status));
     if (!hasActive) return;
-    const id = setInterval(load, 2500);
+    const id = setInterval(load, 3000);
     return () => clearInterval(id);
   }, [data, load]);
 
@@ -65,144 +64,151 @@ export default function TaskList() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
-    <div className="page page-lg animate-fade-in">
+    <div className="animate-fade-in">
       <PageHeader
         eyebrow="Workspace"
-        title="All Tasks"
-        description="All your collection tasks and their status."
+        title="Tasks"
+        description="All your data collection tasks and their current status."
         actions={
           <Link to="/create" className="btn-primary">
-            <IconSparkles size={16} />
-            New Task
+            <IconSparkles size={14} />
+            New Collection
           </Link>
         }
       />
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {STATUSES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => {
-                setPage(1);
-                setStatus(s);
-              }}
-              className={`chip ${status === s ? "chip-active" : "chip-idle"}`}
-            >
-              {s ? statusLabel(s) : "All"}
-            </button>
-          ))}
-        </div>
-        {!loading && data && (
-          <span className="text-xs tabular-nums text-slate-400 dark:text-slate-500">
-            {formatNumber(data.total)} {data.total === 1 ? "task" : "tasks"}
-          </span>
-        )}
-      </div>
-
-      <div className="mt-4">
-        {loading && <SkeletonList rows={8} />}
-        {!loading && error && <ErrorState message={error} onRetry={load} />}
-        {!loading && !error && data?.items?.length === 0 && (
-          <EmptyState
-            icon={IconTasks}
-            title="No tasks found"
-            description={
-              status
-                ? `No tasks with status "${statusLabel(status)}".`
-                : "Create your first task to start collecting data."
-            }
-            action={
-              <Link to="/create" className="btn-primary">
-                <IconSparkles size={16} />
-                Create Task
-              </Link>
-            }
-          />
-        )}
-        {!loading && !error && data?.items?.length > 0 && (
-          <>
-            <div className="card overflow-hidden">
-              <div
-                className={`hidden border-b border-slate-200 bg-slate-50/80 px-5 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid md:grid-cols-[minmax(0,1fr)_140px_140px_170px] md:gap-4 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400`}
+      <div className="page page-lg">
+        {/* Status filters */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setPage(1);
+                  setStatus(s);
+                }}
+                className={`chip ${status === s ? "chip-active" : "chip-idle"}`}
               >
-                <span>Task</span>
-                <span>Status</span>
-                <span>Created</span>
-                <span className="text-right">Actions</span>
-              </div>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {data.items.map((task) => (
-                  <Link
-                    key={task.id}
-                    to={`/tasks/${task.id}`}
-                    className={`group grid grid-cols-1 gap-3 px-5 py-4 row-hover ${ROW_GRID}`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-ink dark:text-slate-100">{task.prompt}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 dark:text-slate-500">
-                        <span className="font-mono">{shortId(task.id)}…</span>
-                        {task.retryCount > 0 && <span className="tag">Run #{task.retryCount + 1}</span>}
-                        <span className="md:hidden">{relativeTime(task.createdAt)}</span>
-                      </div>
-                    </div>
+                {s ? statusLabel(s) : "All"}
+              </button>
+            ))}
+          </div>
+          {!loading && data && (
+            <span className="text-[12px] tabular-nums text-neutral-400">
+              {formatNumber(data.total)} {data.total === 1 ? "task" : "tasks"}
+            </span>
+          )}
+        </div>
 
-                    <div>
-                      <StatusBadge status={task.status} />
-                    </div>
-
-                    <div className="hidden text-xs text-slate-500 md:block dark:text-slate-400">
-                      {relativeTime(task.createdAt)}
-                    </div>
-
-                    <div className="flex items-center gap-2 md:justify-end">
-                      {task.status === "COMPLETED" && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            navigate(`/tasks/${task.id}/dataset`);
-                          }}
-                          className="btn-secondary btn-xs"
-                        >
-                          Dataset
-                          <IconChevronRight size={13} />
-                        </button>
-                      )}
-                      {!ACTIVE.includes(task.status) && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setPendingDelete(task);
-                          }}
-                          className="btn-icon-sm opacity-0 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:hover:text-red-400"
-                          title="Delete task"
-                          aria-label="Delete task"
-                        >
-                          <IconTrash size={15} />
-                        </button>
-                      )}
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            <Pagination
-              className="mt-4"
-              page={page}
-              totalPages={totalPages}
-              total={data.total}
-              unit="task"
-              onChange={setPage}
-              loading={loading}
+        <div className="mt-4">
+          {loading && <SkeletonList rows={8} />}
+          {!loading && error && <ErrorState message={error} onRetry={load} />}
+          {!loading && !error && data?.items?.length === 0 && (
+            <EmptyState
+              icon={IconTasks}
+              title="No tasks found"
+              description={
+                status
+                  ? `No tasks with status "${statusLabel(status)}".`
+                  : "Create your first collection to start gathering data."
+              }
+              action={
+                <Link to="/create" className="btn-primary btn-sm">
+                  <IconSparkles size={14} />
+                  New Collection
+                </Link>
+              }
             />
-          </>
-        )}
+          )}
+          {!loading && !error && data?.items?.length > 0 && (
+            <>
+              <div className="card overflow-hidden">
+                {/* Column header */}
+                <div className="hidden border-b border-border bg-surface-hover px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-ink-muted md:grid md:grid-cols-[minmax(0,1fr)_130px_140px_160px] md:gap-4">
+                  <span>Task</span>
+                  <span>Status</span>
+                  <span>Created</span>
+                  <span className="text-right">Actions</span>
+                </div>
+
+                <div className="divide-y divide-border">
+                  {data.items.map((task) => (
+                    <Link
+                      key={task.id}
+                      to={`/tasks/${task.id}`}
+                      className="group grid grid-cols-1 gap-3 px-5 py-4 row-hover md:grid-cols-[minmax(0,1fr)_130px_140px_160px] md:items-center md:gap-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-ink">{task.prompt}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-lighter">
+                          <span className="font-mono">{shortId(task.id)}…</span>
+                          {task.retryCount > 0 && <span className="tag">Run #{task.retryCount + 1}</span>}
+                          <span className="md:hidden">{relativeTime(task.createdAt)}</span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <StatusBadge status={task.status} />
+                      </div>
+
+                      <div className="hidden text-xs text-ink-muted md:block">
+                        {relativeTime(task.createdAt)}
+                      </div>
+
+                      <div className="flex items-center gap-2 md:justify-end">
+                        {task.status === "COMPLETED" && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              navigate(`/tasks/${task.id}/dataset`);
+                            }}
+                            className="btn-secondary btn-xs"
+                          >
+                            Dataset
+                            <IconChevronRight size={12} />
+                          </button>
+                        )}
+                        {!ACTIVE.includes(task.status) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setPendingDelete(task);
+                            }}
+                            className="btn-icon opacity-0 text-ink-lighter hover:bg-danger-subtle hover:text-danger-text focus-visible:opacity-100 group-hover:opacity-100"
+                            title="Delete task"
+                            aria-label="Delete task"
+                          >
+                            <IconTrash size={14} />
+                          </button>
+                        )}
+                        <IconChevronRight
+                          size={14}
+                          className="hidden text-ink-lighter opacity-0 transition-opacity group-hover:opacity-100 sm:block"
+                        />
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              <Pagination
+                className="mt-4"
+                page={page}
+                totalPages={totalPages}
+                total={data.total}
+                unit="task"
+                onChange={setPage}
+                loading={loading}
+              />
+            </>
+          )}
+        </div>
       </div>
 
       <ConfirmDialog
@@ -222,4 +228,3 @@ export default function TaskList() {
     </div>
   );
 }
-

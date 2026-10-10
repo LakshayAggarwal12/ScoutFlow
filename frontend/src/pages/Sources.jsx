@@ -72,7 +72,7 @@ export default function Sources() {
             title="No sources yet"
             description="Sources appear here once a task starts collecting."
             action={
-              <Link to="/create" className="btn-primary">
+              <Link to="/create" className="btn-primary btn-sm">
                 Start a task
                 <IconChevronRight size={15} />
               </Link>
@@ -103,18 +103,18 @@ export default function Sources() {
                             rel="noreferrer"
                             className="group inline-flex max-w-full items-center gap-1.5"
                           >
-                            <span className="truncate font-medium text-accent group-hover:underline">
+                            <span className="truncate font-medium text-accent hover:underline">
                               {hostOf(s.url)}
                             </span>
-                            <IconExternal size={13} className="shrink-0 text-slate-400" />
+                            <IconExternal size={12} className="shrink-0 text-ink-lighter" />
                           </a>
                           {pathOf(s.url) && (
-                            <p className="truncate font-mono text-[11px] text-slate-400 dark:text-slate-500">
+                            <p className="truncate font-mono text-[11px] text-ink-lighter">
                               {pathOf(s.url)}
                             </p>
                           )}
                           {s.errorMessage && (
-                            <p className="mt-1 flex items-start gap-1.5 text-xs text-red-600 dark:text-red-400">
+                            <p className="mt-1 flex items-start gap-1.5 text-[12px] text-red-600">
                               <IconAlert size={13} className="mt-0.5 shrink-0" />
                               <span className="line-clamp-2">{s.errorMessage}</span>
                             </p>
@@ -126,7 +126,7 @@ export default function Sources() {
                         <td className="td">
                           <StatusBadge status={s.status} />
                         </td>
-                        <td className="td whitespace-nowrap text-slate-500 dark:text-slate-400" title={formatDateTime(s.createdAt)}>
+                        <td className="td whitespace-nowrap text-ink-muted" title={formatDateTime(s.createdAt)}>
                           {relativeTime(s.createdAt)}
                         </td>
                         <td className="td text-right">
@@ -157,4 +157,3 @@ export default function Sources() {
     </div>
   );
 }
-

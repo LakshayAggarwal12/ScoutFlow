@@ -1,27 +1,23 @@
 import { NavLink, Link } from "react-router-dom";
-import { useTheme } from "../context/ThemeContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import Logo from "./Logo.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 import {
-  IconClock,
   IconClose,
   IconDashboard,
   IconDatabase,
-  IconInfo,
   IconLogOut,
-  IconMoon,
   IconSparkles,
-  IconSun,
   IconTasks,
+  IconTerminal,
 } from "./icons.jsx";
 
-// Same five destinations, same order as before - grouped for scanability.
 const NAV_GROUPS = [
   {
     label: "Workspace",
     links: [
-      { to: "/dashboard", label: "Dashboard", icon: IconDashboard, end: true },
-      { to: "/create", label: "Create Task", icon: IconSparkles },
+      { to: "/dashboard", label: "Overview", icon: IconDashboard, end: true },
+      { to: "/create", label: "New Collection", icon: IconSparkles },
       { to: "/tasks", label: "Tasks", icon: IconTasks },
     ],
   },
@@ -29,7 +25,7 @@ const NAV_GROUPS = [
     label: "Data",
     links: [
       { to: "/sources", label: "Sources", icon: IconDatabase },
-      { to: "/history", label: "History", icon: IconClock },
+      { to: "/history", label: "Execution Logs", icon: IconTerminal },
     ],
   },
 ];
@@ -45,7 +41,6 @@ function initialsFor(user) {
 }
 
 export default function Sidebar({ mobileOpen = false, onClose }) {
-  const { theme, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
 
   return (
@@ -54,26 +49,25 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={`fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm transition-opacity duration-200 lg:hidden ${
+        className={`fixed inset-0 z-40 bg-neutral-950/40 backdrop-blur-sm transition-opacity duration-200 lg:hidden ${
           mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-200
-          dark:border-slate-800 dark:bg-slate-900
-          lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-64 lg:translate-x-0
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-surface transition-transform duration-200
+          lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0
           ${mobileOpen ? "translate-x-0 shadow-pop" : "-translate-x-full"}`}
       >
         {/* Brand */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-4 dark:border-slate-800">
-          <Link to="/dashboard" className="flex min-w-0 items-center gap-2.5" onClick={onClose}>
-            <Logo size={30} />
+        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+          <Link to="/dashboard" className="flex min-w-0 items-center gap-3 transition-opacity hover:opacity-80" onClick={onClose}>
+            <Logo size={24} className="text-accent" />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold leading-none tracking-tight text-ink dark:text-white">
+              <span className="block truncate text-sm font-semibold leading-none tracking-wide text-ink">
                 ScoutFlow
               </span>
-              <span className="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">AI Data Intelligence</span>
+              <span className="mt-1 block text-[10px] text-ink-lighter leading-none uppercase tracking-widest font-medium">Data Intelligence</span>
             </span>
           </Link>
           <button type="button" onClick={onClose} className="btn-icon-sm lg:hidden" aria-label="Close navigation">
@@ -82,13 +76,13 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
         </div>
 
         {/* Navigation */}
-        <nav className="scroll-thin flex-1 overflow-y-auto px-3 py-4">
+        <nav className="scroll-thin flex-1 overflow-y-auto px-3 py-5">
           {NAV_GROUPS.map((group) => (
-            <div key={group.label} className="mb-5 last:mb-0">
-              <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+            <div key={group.label} className="mb-6 last:mb-0">
+              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                 {group.label}
               </p>
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.links.map(({ to, label, icon: Icon, end }) => (
                   <NavLink
                     key={to}
@@ -96,17 +90,23 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
                     end={end}
                     onClick={onClose}
                     className={({ isActive }) =>
-                      `group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-300 ${
+                      `group flex items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium transition-all duration-200 ${
                         isActive
-                          ? "bg-accent/10 text-accent-700 dark:bg-accent-500/20 dark:text-accent-300 shadow-sm"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-ink dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
+                          ? "bg-accent-subtle text-accent-text"
+                          : "text-ink-muted hover:bg-surface-hover hover:text-ink"
                       }`
                     }
                   >
                     {({ isActive }) => (
                       <>
-                        <Icon size={17} className={isActive ? "shrink-0" : "shrink-0 text-slate-400 dark:text-slate-500"} />
+                        <Icon
+                          size={16}
+                          className={`shrink-0 transition-colors ${isActive ? "text-accent" : "text-ink-lighter group-hover:text-ink"}`}
+                        />
                         <span className="truncate">{label}</span>
+                        {isActive && (
+                          <span className="ml-auto h-1.5 w-1.5 rounded-full bg-accent" />
+                        )}
                       </>
                     )}
                   </NavLink>
@@ -115,44 +115,31 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
             </div>
           ))}
         </nav>
-        {/* Footer: theme, demo notice, account */}
-        <div className="border-t border-slate-200 px-3 py-3 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle dark mode"
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-ink dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white"
-          >
-            {theme === "dark" ? (
-              <IconSun size={17} className="text-slate-400" />
-            ) : (
-              <IconMoon size={17} className="text-slate-400" />
-            )}
-            <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
-          </button>
 
-          <div className="mx-3 my-2.5 flex items-start gap-2 rounded-lg bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-950/50 dark:text-slate-400">
-            <IconInfo size={13} className="mt-0.5 shrink-0" />
-            <span>Demo mode uses seeded listings when a real source can&apos;t be reached.</span>
+        {/* Footer: account */}
+        <div className="border-t border-border bg-surface-hover px-4 py-4">
+          <div className="mb-4 flex items-center justify-between">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-ink-lighter">System Settings</span>
+            <ThemeToggle />
           </div>
-
+          
           {user && (
-            <div className="flex items-center gap-2.5 rounded-lg px-2 py-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 shadow-sm transition-colors hover:border-border-strong">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-subtle text-xs font-semibold text-accent-text ring-1 ring-accent-subtle">
                 {initialsFor(user)}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink dark:text-slate-100">{user.name || "User"}</p>
-                <p className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+                <p className="truncate text-[13px] font-medium text-ink leading-tight">{user.name || "User"}</p>
+                <p className="truncate text-[11px] text-ink-muted leading-tight mt-0.5">{user.email}</p>
               </div>
               <button
                 type="button"
                 onClick={logout}
                 title="Log out"
                 aria-label="Log out"
-                className="btn-icon-sm hover:text-red-600 dark:hover:text-red-400"
+                className="btn-icon text-ink-muted hover:bg-danger-subtle hover:text-danger-text"
               >
-                <IconLogOut size={16} />
+                <IconLogOut size={14} />
               </button>
             </div>
           )}
@@ -161,4 +148,3 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
     </>
   );
 }
-

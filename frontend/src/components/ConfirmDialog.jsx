@@ -29,7 +29,7 @@ export default function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/50 p-4 backdrop-blur-sm animate-fade-in sm:items-center"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-neutral-950/40 p-4 backdrop-blur-[2px] animate-fade-in sm:items-center"
       role="presentation"
       onMouseDown={onCancel}
     >
@@ -37,28 +37,28 @@ export default function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="card w-full max-w-md p-5 shadow-pop animate-scale-in sm:p-6"
+        className="card w-full max-w-sm p-5 shadow-pop animate-scale-in sm:p-6"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start gap-3.5">
+        <div className="flex items-start gap-3">
           <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
               danger
-                ? "bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400"
-                : "bg-accent/10 text-accent dark:bg-accent/15 dark:text-accent-300"
+                ? "bg-danger-subtle text-danger-text"
+                : "bg-accent-subtle text-accent-text"
             }`}
           >
-            {danger ? <IconAlert size={19} /> : <IconInfo size={19} />}
+            {danger ? <IconAlert size={17} /> : <IconInfo size={17} />}
           </span>
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-ink dark:text-white">{title}</h2>
+            <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
             {description && (
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>
+              <p className="mt-1 text-[12px] leading-relaxed text-ink-muted">{description}</p>
             )}
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" className="btn-secondary btn-sm" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </button>
@@ -77,4 +77,3 @@ export default function ConfirmDialog({
     </div>
   );
 }
-
