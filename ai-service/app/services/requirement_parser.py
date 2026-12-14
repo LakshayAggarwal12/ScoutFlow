@@ -3,12 +3,13 @@ import json
 import logging
 import re
 
-from app.config import HAS_LLM
+from app.config import HAS_LLM, LLM_MODEL_FAST
 from app.prompts.requirement_prompt import REQUIREMENT_SYSTEM_PROMPT
 from app.services.llm_client import complete_json
 from app.models.task import StructuredRequirement
 
 logger = logging.getLogger("scoutflow.requirement")
+_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
 FIELD_ALIASES = {
     "company": "company_name",
@@ -122,8 +123,8 @@ async def parse_requirement(prompt: str) -> dict:
         try:
             # Blocking Groq call runs in a thread so the event loop stays free
             # for concurrent /ai/extract requests.
-            raw = await complete_json(REQUIREMENT_SYSTEM_PROMPT, prompt)
-            data = json.loads(raw)
+            raw = await complete_json(REQUIREMENT_SYSTEM_PROMPT, prompt, model=LLM_MODEL_FAST)
+            data = json.loads(_FENCE_RE.sub("", raw).strip())
             # Re-validate against the Pydantic model before returning.
             validated = StructuredRequirement(**data)
             return ensure_identifier_field(validated.model_dump())

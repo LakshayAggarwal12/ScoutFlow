@@ -1,5 +1,6 @@
 import axios from "axios";
 import { env } from "../config/env.js";
+import { mapWithConcurrency } from "../utils/concurrency.js";
 
 // Collector B - Search API Collector using Serper.dev.
 //
@@ -49,10 +50,11 @@ export async function searchSources(queries, { limit = 20, maxQueries = env.sear
   const results = [];
   const seen = new Set();
 
-  for (const query of queryList) {
+  // Run query variants with bounded concurrency (cap 2) so Serper round-trips
+  // overlap without bursting connections on free-tier instances.
+  const queryBatches = await mapWithConcurrency(queryList, Math.min(2, queryList.length), async (query) => {
+    const queryItems = [];
     for (let page = 1; page <= pagesPerQuery; page++) {
-      if (results.length >= limit) break;
-
       let payload;
       try {
         const response = await axios.post(
@@ -71,25 +73,30 @@ export async function searchSources(queries, { limit = 20, maxQueries = env.sear
 
       const organic = payload?.organic || [];
       if (organic.length === 0) break; // no further results for this query
+      queryItems.push(...organic);
+    }
+    return queryItems;
+  });
 
-      for (const item of organic) {
-        if (!item.link || results.length >= limit) continue;
-        if (isBlockedUrl(item.link)) continue;
-        const key = item.link.replace(/[#?].*$/, "");
-        if (seen.has(key)) continue;
-        seen.add(key);
-        // Keep Serper's snippet + title: they often already contain the field
-        // values (names, locations, funding) and are the only readable signal
-        // when the page itself is JS-walled or fetch fails. Downstream
-        // collection/extraction uses them as supplementary context.
-        results.push({
-          url: item.link,
-          title: item.title || "",
-          snippet: item.snippet || "",
-          source: item.source || "",
-          date: item.date || "",
-        });
-      }
+  for (const batchResult of queryBatches) {
+    if (batchResult.status !== "fulfilled") continue;
+    for (const item of batchResult.value) {
+      if (!item.link || results.length >= limit) continue;
+      if (isBlockedUrl(item.link)) continue;
+      const key = item.link.replace(/[#?].*$/, "");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      // Keep Serper's snippet + title: they often already contain the field
+      // values (names, locations, funding) and are the only readable signal
+      // when the page itself is JS-walled or fetch fails. Downstream
+      // collection/extraction uses them as supplementary context.
+      results.push({
+        url: item.link,
+        title: item.title || "",
+        snippet: item.snippet || "",
+        source: item.source || "",
+        date: item.date || "",
+      });
     }
   }
 
@@ -98,4 +105,3 @@ export async function searchSources(queries, { limit = 20, maxQueries = env.sear
   }
   return results;
 }
-

@@ -1,11 +1,13 @@
 import { prisma } from "../config/prisma.js";
+import { env } from "../config/env.js";
 import { parseRequirement, planWorkflow } from "./aiClient.js";
 import { StructuredRequirementSchema } from "./schemas.js";
 import { saveStructuredRequirement, updateTaskStatus, isCancelRequested } from "./taskService.js";
 import { saveWorkflow, markWorkflowStatus } from "./workflowService.js";
-import { collectSources } from "./collectionService.js";
-import { runPipeline } from "./pipelineService.js";
-import { logStep } from "./logService.js";
+import { discoverCandidates, fetchCandidateBatch, persistSources } from "./collectionService.js";
+import { collectDemo } from "../collectors/index.js";
+import { extractSourceBatch, finalizePipeline } from "./pipelineService.js";
+import { logStep, logStepsBatch } from "./logService.js";
 import { AppError } from "../utils/AppError.js";
 
 class TaskCancelledError extends Error {}
@@ -55,20 +57,132 @@ export async function executeTask(taskId, { bullJob } = {}) {
     await updateTaskStatus(taskId, "RUNNING");
 
     await logStep(taskId, "COLLECTION", "RUNNING", "Discovering and collecting sources");
-    const { sources, usedMockData } = await collectSources(taskId, structuredRequirement);
-    await logStep(
-      taskId,
-      "COLLECTION",
-      "COMPLETED",
-      `${sources.length} sources collected${usedMockData ? " (demo/mock data)" : ""}`
-    );
+    const {
+      immediateAttempts,
+      candidateUrls,
+      usedMockData: isDemo,
+      bufferedLogs,
+    } = await discoverCandidates(taskId, structuredRequirement);
+    await logStepsBatch(bufferedLogs);
+
+    const freshTask = await prisma.task.findUnique({ where: { id: taskId } });
+    const workflowSteps = workflow?.definition?.steps || aiWorkflow?.steps || [];
+    const planNote = (type) => {
+      const step = (workflowSteps || []).find((s) => s.type === type);
+      return step?.purpose ? ` — ${step.purpose}` : "";
+    };
+
+    const collectedSources = [];
+    const extractedItems = [];
+    const extractionLogs = [];
+    let usedMockData = isDemo;
+    const earlyStopAt = Math.max(0, env.extractionEarlyStop || 0);
+
+    if (immediateAttempts.length > 0) {
+      const immediateSources = await persistSources(taskId, immediateAttempts);
+      collectedSources.push(...immediateSources);
+      const immediateExtracted = await extractSourceBatch(
+        taskId,
+        immediateSources,
+        structuredRequirement.fields,
+        extractionLogs
+      );
+      extractedItems.push(...immediateExtracted);
+    }
+
+    // Micro-batched pipelining: fetch 2-3 URLs, persist, and extract immediately
+    // so slow hosts do not block extraction and early-stop aborts remaining URLs.
+    if (!isDemo && candidateUrls.length > 0 && (earlyStopAt === 0 || extractedItems.length < earlyStopAt)) {
+      const microBatchSize = Math.min(3, Math.max(1, env.fetchConcurrency));
+      await logStep(taskId, "EXTRACTION", "RUNNING", `Extracting sources in micro-batches${planNote("extract")}`);
+      for (let i = 0; i < candidateUrls.length; i += microBatchSize) {
+        await checkpoint(taskId);
+        const urlBatch = candidateUrls.slice(i, i + microBatchSize);
+        const attempts = await fetchCandidateBatch(urlBatch, microBatchSize);
+        const batchSources = await persistSources(taskId, attempts);
+        collectedSources.push(...batchSources);
+
+        if (batchSources.length > 0) {
+          const batchExtracted = await extractSourceBatch(
+            taskId,
+            batchSources,
+            structuredRequirement.fields,
+            extractionLogs
+          );
+          extractedItems.push(...batchExtracted);
+        }
+
+        if (earlyStopAt > 0 && extractedItems.length >= earlyStopAt) {
+          extractionLogs.push({
+            taskId,
+            step: "EXTRACTION",
+            status: "RUNNING",
+            message: `Early stop: ${extractedItems.length} candidates from ${Math.min(i + microBatchSize, candidateUrls.length)}/${candidateUrls.length} URLs (EXTRACTION_EARLY_STOP=${earlyStopAt}) — skipping remaining pages`,
+          });
+          break;
+        }
+      }
+    } else if (collectedSources.length > 0) {
+      await logStep(taskId, "EXTRACTION", "RUNNING", `Extracting ${collectedSources.length} sources${planNote("extract")}`);
+    }
+
+    if (collectedSources.length === 0) {
+      if (env.allowDemoFallback) {
+        await logStep(
+          taskId,
+          "COLLECTION",
+          "ERROR",
+          "No real sources collected - ALLOW_DEMO_FALLBACK is on, using demo data (dataset will be flagged as mock)"
+        );
+        const demoItems = await collectDemo(structuredRequirement);
+        const demoSources = await persistSources(
+          taskId,
+          demoItems.map((item) => ({ item, ok: true }))
+        );
+        collectedSources.push(...demoSources);
+        const demoExtracted = await extractSourceBatch(
+          taskId,
+          demoSources,
+          structuredRequirement.fields,
+          extractionLogs
+        );
+        extractedItems.push(...demoExtracted);
+        usedMockData = true;
+      } else {
+        await logStep(
+          taskId,
+          "COLLECTION",
+          "ERROR",
+          "No real sources collected and ALLOW_DEMO_FALLBACK=false - failing instead of returning demo data"
+        );
+        throw new AppError(
+          "Collection produced no usable sources - check SERPER_API_KEY, API quota, and source availability",
+          502
+        );
+      }
+    }
+
+    await logStepsBatch([
+      ...extractionLogs,
+      {
+        taskId,
+        step: "COLLECTION",
+        status: "COMPLETED",
+        message: `${collectedSources.length} sources collected${usedMockData ? " (demo/mock data)" : ""}`,
+      },
+      {
+        taskId,
+        step: "EXTRACTION",
+        status: "COMPLETED",
+        message: `${extractedItems.length} records extracted from ${collectedSources.length} sources${planNote("extract")}`,
+      },
+    ]);
 
     await checkpoint(taskId);
-    const freshTask = await prisma.task.findUnique({ where: { id: taskId } });
-    // Hand the generated plan to the pipeline so its step purposes show up
-    // in the execution log (previously the plan was written and never used).
-    const workflowSteps = workflow?.definition?.steps || aiWorkflow?.steps || [];
-    const { dataset, stats } = await runPipeline(freshTask, sources, { usedMockData, workflowSteps });
+    const { dataset, stats } = await finalizePipeline(freshTask, extractedItems, collectedSources.length, {
+      usedMockData,
+      workflowSteps,
+    });
 
     await markWorkflowStatus(workflow.id, "COMPLETED");
     await updateTaskStatus(taskId, "COMPLETED");

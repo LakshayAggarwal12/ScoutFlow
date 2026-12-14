@@ -63,8 +63,26 @@ const TRANSIENT_CODES = new Set(["ECONNRESET", "ETIMEDOUT", "ECONNABORTED", "EAI
 // source-context header extraction prepends. Truncation is head-based because
 // lead paragraphs/listings carry the entities; boilerplate is stripped first.
 const MAX_RAW_CHARS = 12000;
+const TRACKING_PARAMS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid", "mc_cid", "mc_eid", "ref", "source", "_ga"];
 
-export async function collectFromUrl(url, { timeoutMs = 8000, retries = 1, fallbackContext = null } = {}) {
+function cleanInlineHref(rawHref) {
+  try {
+    const u = new URL(rawHref);
+    u.hash = "";
+    TRACKING_PARAMS.forEach((p) => u.searchParams.delete(p));
+    let out = u.toString();
+    if (out.length > 160) {
+      // Drop remaining noisy query parameters on overly long links to save tokens.
+      u.search = "";
+      out = u.toString();
+    }
+    return out.length <= 160 ? out : out.slice(0, 160);
+  } catch {
+    return rawHref;
+  }
+}
+
+export async function collectFromUrl(url, { timeoutMs = 5500, retries = 0, fallbackContext = null } = {}) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -152,8 +170,9 @@ async function fetchOnce(url, timeoutMs, fallbackContext) {
   // entity's website only in the anchor href, which .text() would strip.
   // Render as "Anchor text (https://…)" so extraction can see the URL.
   $container.find("a[href]").each((_, el) => {
-    const href = ($(el).attr("href") || "").trim();
-    if (!/^https?:\/\//i.test(href)) return;
+    const rawHref = ($(el).attr("href") || "").trim();
+    if (!/^https?:\/\//i.test(rawHref)) return;
+    const href = cleanInlineHref(rawHref);
     const anchorText = ($(el).text() || "").replace(/\s+/g, " ").trim();
     if (anchorText.includes(href)) return;
     $(el).text(anchorText ? `${anchorText} (${href})` : href);

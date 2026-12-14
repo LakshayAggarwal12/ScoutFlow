@@ -2,7 +2,9 @@ services:
   - type: web
     name: scoutflow-ai
     env: python
+    plan: free
     region: ohio
+    rootDir: ai-service
     buildCommand: "pip install -r requirements.txt"
     startCommand: "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
     envVars:
@@ -12,6 +14,10 @@ services:
         sync: false
       - key: LLM_MODEL
         value: "openai/gpt-oss-120b"
+      - key: LLM_MODEL_FAST
+        value: "openai/gpt-oss-20b"
+      - key: LLM_FALLBACK_MODEL
+        value: "openai/gpt-oss-20b"
       - key: LLM_BASE_URL
         value: "https://api.groq.com/openai/v1"
       # FAST prototype profile for the Groq free tier (~2k tokens/req).
@@ -24,11 +30,19 @@ services:
         value: "2"
       - key: LLM_MAX_RETRY_WAIT
         value: "12"
+      - key: LLM_CONCURRENCY
+        value: "3"
+      - key: ENRICH_CONCURRENCY
+        value: "2"
+      - key: USE_LLM_PLANNER
+        value: "false"
 
   - type: web
     name: scoutflow-backend
     env: node
+    plan: free
     region: ohio
+    rootDir: backend
     buildCommand: "npm install && npx prisma generate"
     startCommand: "npx prisma migrate deploy && npm start"
     envVars:
@@ -62,6 +76,8 @@ services:
         sync: false
       - key: WORKER_MODE
         value: "in-process"
+      - key: TASK_CONCURRENCY
+        value: "1"
       # FAST prototype profile for the Groq free tier (~3-6 min runs).
       # Raise for deeper production runs (more sources, deeper LLM passes).
       - key: SEARCH_MAX_QUERIES
@@ -73,6 +89,6 @@ services:
       - key: EXTRACTION_EARLY_STOP
         value: "60"
       - key: FETCH_CONCURRENCY
-        value: "4"
+        value: "3"
       - key: EXTRACTION_CONCURRENCY
         value: "2"

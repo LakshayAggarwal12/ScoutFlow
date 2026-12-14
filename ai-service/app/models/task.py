@@ -24,3 +24,7 @@ class ExtractRequest(BaseModel):
     raw_content: str
     fields: List[str]
 
+
+class EnrichRequest(BaseModel):
+    records: List[dict]
+    fields: List[str]

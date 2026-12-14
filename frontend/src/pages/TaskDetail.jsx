@@ -54,23 +54,43 @@ export default function TaskDetail() {
       const [taskData, logsData] = await Promise.all([getTask(id), getLogs(id)]);
       setTask(taskData);
       setLogs(logsData);
-      getSourceHealth(id).then(setSourceHealth).catch(() => {});
-      getDataset(id)
-        .then(setDataset)
-        .catch(() => setDataset(null));
+      if (!["DRAFT", "PLANNING", "QUEUED"].includes(taskData.status)) {
+        getSourceHealth(id).then(setSourceHealth).catch(() => { });
+      }
+      if (taskData.status === "COMPLETED") {
+        getDataset(id)
+          .then(setDataset)
+          .catch(() => setDataset(null));
+      } else {
+        setDataset(null);
+      }
     } catch (err) {
       setError(err.response?.data?.error || err.message);
     }
   }, [id]);
 
+  const taskStatus = task?.status;
+
   useEffect(() => {
     refresh();
+    const shouldPoll = () =>
+      !taskStatus || ACTIVE_STATUSES.includes(taskStatus) || taskStatus === "DRAFT" || taskStatus === "QUEUED";
+
     const interval = setInterval(() => {
-      if (task && !ACTIVE_STATUSES.includes(task.status) && task.status !== "DRAFT" && task.status !== "QUEUED") return;
+      if (document.hidden || !shouldPoll()) return;
       refresh();
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [refresh, task?.status]);
+    }, 3000);
+
+    const onVisibilityChange = () => {
+      if (!document.hidden && shouldPoll()) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [refresh, taskStatus]);
 
   async function handleRetry() {
     setActionLoading("retry");

@@ -14,14 +14,22 @@ export async function planWorkflow(structuredRequirement) {
 }
 
 export async function extractFields(rawContent, fields) {
-  // Extraction retries rate limits inside the AI service: each attempt can
-  // sleep up to _MAX_RETRY_WAIT_SECONDS honoring Groq's "try again in Ns"
-  // hint, so a full 3-attempt chain can take ~2-3 minutes. Time out below
-  // that and we discard work the AI service actually completed.
+  // Extraction retries transient rate limits inside the AI service: keep
+  // headroom above Render's cold-start/retry window without losing work.
   const { data } = await client.post(
     "/ai/extract",
     { raw_content: rawContent, fields },
     { timeout: 200000 }
+  );
+  return data;
+}
+
+export async function enrichRecords(records, fields) {
+  if (!Array.isArray(records) || records.length === 0) return records;
+  const { data } = await client.post(
+    "/ai/enrich",
+    { records, fields },
+    { timeout: 90000 }
   );
   return data;
 }

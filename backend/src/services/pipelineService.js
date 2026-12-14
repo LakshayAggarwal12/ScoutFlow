@@ -4,31 +4,76 @@ import { normalizeRecordFields, locationMatchesRequirement } from "../utils/norm
 import { buildDedupeKey } from "../utils/dedupe.js";
 import { validateRecord } from "../utils/validate.js";
 import { extractRecords } from "./extractionService.js";
-import { logStep } from "./logService.js";
+import { enrichRecords } from "./aiClient.js";
+import { logStep, logStepsBatch } from "./logService.js";
 import { mapWithConcurrency } from "../utils/concurrency.js";
 
-// Runs extract -> filter -> normalize -> deduplicate -> validate -> store as
-// distinct phases over the whole batch of collected sources (rather than
-// interleaved per-record), matching the pipeline stages the frontend
-// visualizes, and returns statistics for the task.
-//
-// Data-integrity rules (the "silent record death" fixes):
-// - a source whose extraction fails STILL produces a record, stored as
-//   INVALID with the failure reason in validationErrors;
-// - INVALID records are persisted (and surfaced by the UI status filter)
-//   instead of being dropped before storage;
-// - dedupe never collapses records that share an empty key;
-// - records violating the requirement's location, or exceeding the requested
-//   limit, are dropped with an explicit log + stats entry.
-//
-// `usedMockData` is stamped onto the Dataset so the UI can honestly label
-// demo-mode runs. `version` supports basic dataset versioning: each rerun of
-// a task creates a new Dataset row rather than overwriting the previous one.
-// `workflowSteps` (the AI-generated plan) contributes its step purposes to
-// the execution log so the plan and the actual run visibly line up.
-export async function runPipeline(task, sources, { usedMockData = false, workflowSteps = [] } = {}) {
+const ENRICH_BATCH_SIZE = 4;
+
+export async function extractSourceBatch(taskId, sources, requestedFields, bufferedLogs = null) {
+  if (!sources || sources.length === 0) return [];
+  const extractedItems = [];
+  const worker = async ({ source, raw }) => {
+    try {
+      const records = await extractRecords(raw, requestedFields);
+      return { source, records, extractError: null };
+    } catch (err) {
+      const errLog = {
+        taskId,
+        step: "EXTRACTION",
+        status: "ERROR",
+        message: `Source ${source.url} failed: ${err.message}`,
+      };
+      if (bufferedLogs) bufferedLogs.push(errLog);
+      else await logStep(taskId, errLog.step, errLog.status, errLog.message);
+      return {
+        source,
+        records: [Object.fromEntries(requestedFields.map((f) => [f, null]))],
+        extractError: err.message,
+      };
+    }
+  };
+
+  const results = await mapWithConcurrency(sources, env.extractionConcurrency, worker);
+  for (const result of results) {
+    if (result.status === "rejected") {
+      const crashLog = {
+        taskId,
+        step: "EXTRACTION",
+        status: "ERROR",
+        message: `Extraction worker crashed: ${result.reason?.message}`,
+      };
+      if (bufferedLogs) bufferedLogs.push(crashLog);
+      else await logStep(taskId, crashLog.step, crashLog.status, crashLog.message);
+      continue;
+    }
+    const { source, records, extractError } = result.value;
+    for (const extracted of records) {
+      extractedItems.push({ source, extracted, extractError });
+    }
+  }
+  return extractedItems;
+}
+
+function scoreRecord(normalized, requestedFields, extractError) {
+  const { status, errors } = validateRecord(normalized, requestedFields);
+  if (extractError) {
+    return { status: "INVALID", errors: [...errors, `extraction failed: ${extractError}`], confidence: 0.0 };
+  }
+  let confidence = 1.0;
+  if (status === "INVALID") confidence = 0.0;
+  else if (status === "PARTIAL") confidence = Math.max(0.1, 1.0 - errors.length * 0.2);
+  return { status, errors, confidence };
+}
+
+export async function finalizePipeline(
+  task,
+  extractedItems,
+  discoveredCount,
+  { usedMockData = false, workflowSteps = [] } = {}
+) {
   const requirement = task.structuredRequirement || {};
-  const requestedFields = requirement.fields;
+  const requestedFields = requirement.fields || [];
 
   const planNote = (type) => {
     const step = (workflowSteps || []).find((s) => s.type === type);
@@ -51,8 +96,8 @@ export async function runPipeline(task, sources, { usedMockData = false, workflo
   });
 
   const stats = {
-    discovered: sources.length,
-    extracted: 0,
+    discovered: discoveredCount,
+    extracted: extractedItems.length,
     valid: 0,
     invalid: 0,
     partial: 0,
@@ -62,72 +107,7 @@ export async function runPipeline(task, sources, { usedMockData = false, workflo
     final: 0,
   };
 
-  // --- Extraction --- (bounded concurrency + early stop; one page can yield MANY records)
-  await logStep(task.id, "EXTRACTION", "RUNNING", `Extracting ${sources.length} sources${planNote("extract")}`);
-  const extractedItems = [];
-  const earlyStopAt = Math.max(0, env.extractionEarlyStop || 0);
-  const worker = async ({ source, raw }) => {
-    try {
-      const records = await extractRecords(raw, requestedFields);
-      return { source, records, extractError: null };
-    } catch (err) {
-      await logStep(task.id, "EXTRACTION", "ERROR", `Source ${source.url} failed: ${err.message}`);
-      // Keep the source visible: an all-null record tagged with the error is
-      // persisted as INVALID below instead of vanishing.
-      return {
-        source,
-        records: [Object.fromEntries(requestedFields.map((f) => [f, null]))],
-        extractError: err.message,
-      };
-    }
-  };
-  if (earlyStopAt > 0 && sources.length > env.extractionConcurrency) {
-    // Batched so we can stop once enough candidates exist instead of paying
-    // LLM tokens for every remaining page.
-    const batchSize = Math.max(1, env.extractionConcurrency);
-    for (let i = 0; i < sources.length; i += batchSize) {
-      const batch = sources.slice(i, i + batchSize);
-      const results = await mapWithConcurrency(batch, batchSize, worker);
-      for (const result of results) {
-        if (result.status === "rejected") {
-          await logStep(task.id, "EXTRACTION", "ERROR", `Extraction worker crashed: ${result.reason?.message}`);
-          continue;
-        }
-        const { source, records, extractError } = result.value;
-        for (const extracted of records) {
-          extractedItems.push({ source, extracted, extractError });
-        }
-      }
-      if (extractedItems.length >= earlyStopAt) {
-        await logStep(
-          task.id,
-          "EXTRACTION",
-          "RUNNING",
-          `Early stop: ${extractedItems.length} candidates from ${i + batch.length}/${sources.length} sources (EXTRACTION_EARLY_STOP=${earlyStopAt}) — skipping remaining pages`
-        );
-        break;
-      }
-    }
-  } else {
-    const results = await mapWithConcurrency(sources, env.extractionConcurrency, worker);
-    for (const result of results) {
-      if (result.status === "rejected") {
-        await logStep(task.id, "EXTRACTION", "ERROR", `Extraction worker crashed: ${result.reason?.message}`);
-        continue;
-      }
-      const { source, records, extractError } = result.value;
-      for (const extracted of records) {
-        extractedItems.push({ source, extracted, extractError });
-      }
-    }
-  }
-  stats.extracted = extractedItems.length;
-  await logStep(
-    task.id,
-    "EXTRACTION",
-    "COMPLETED",
-    `${extractedItems.length} records extracted from ${sources.length} sources${planNote("extract")}`
-  );
+  const stageLogs = [];
 
   // --- Normalization ---
   const normalizedItems = extractedItems.map(({ source, extracted, extractError }) => ({
@@ -135,7 +115,12 @@ export async function runPipeline(task, sources, { usedMockData = false, workflo
     extractError,
     normalized: normalizeRecordFields(extracted, new Date()),
   }));
-  await logStep(task.id, "NORMALIZATION", "COMPLETED", `${normalizedItems.length} records normalized${planNote("normalize")}`);
+  stageLogs.push({
+    taskId: task.id,
+    step: "NORMALIZATION",
+    status: "COMPLETED",
+    message: `${normalizedItems.length} records normalized${planNote("normalize")}`,
+  });
 
   // --- Requirement filter (location) ---
   let filterableItems = normalizedItems;
@@ -145,24 +130,19 @@ export async function runPipeline(task, sources, { usedMockData = false, workflo
       if (!keep) stats.filtered += 1;
       return keep;
     });
-    await logStep(
-      task.id,
-      "FILTER",
-      "COMPLETED",
-      `Location requirement "${requirement.location}": ${stats.filtered} record(s) filtered out, ${filterableItems.length} kept${planNote("filter")}`
-    );
+    stageLogs.push({
+      taskId: task.id,
+      step: "FILTER",
+      status: "COMPLETED",
+      message: `Location requirement "${requirement.location}": ${stats.filtered} record(s) filtered out, ${filterableItems.length} kept${planNote("filter")}`,
+    });
   }
 
   // --- Deduplication ---
-  // Duplicates are merged, not just dropped: the same entity usually appears
-  // on several sources, each carrying a different field (one page has the
-  // website, another the funding). The first occurrence wins; later ones
-  // only fill empty fields, so deduping makes records more complete.
   const keyToIndex = new Map();
   const deduped = [];
   for (const item of filterableItems) {
     const dedupeKey = buildDedupeKey(item.normalized);
-    // dedupeKey === null means "nothing identifying" → never dedupe those.
     if (dedupeKey && keyToIndex.has(dedupeKey)) {
       stats.duplicates += 1;
       const existing = deduped[keyToIndex.get(dedupeKey)];
@@ -178,33 +158,89 @@ export async function runPipeline(task, sources, { usedMockData = false, workflo
     if (dedupeKey) keyToIndex.set(dedupeKey, deduped.length);
     deduped.push({ ...item, dedupeKey, normalized: { ...item.normalized } });
   }
-  await logStep(task.id, "DEDUPLICATION", "COMPLETED", `${stats.duplicates} duplicate(s) merged into existing records`, {
-    remaining: deduped.length,
+  stageLogs.push({
+    taskId: task.id,
+    step: "DEDUPLICATION",
+    status: "COMPLETED",
+    message: `${stats.duplicates} duplicate(s) merged into existing records`,
+    metadata: { remaining: deduped.length },
   });
 
-  // --- Validation --- (INVALID records are persisted, tagged with their errors)
-  const validated = deduped.map((item) => {
-    const { status, errors } = validateRecord(item.normalized, requestedFields);
-    if (item.extractError) {
-      errors.push(`extraction failed: ${item.extractError}`);
-      stats.invalid += 1;
-      return { ...item, status: "INVALID", errors, confidence: 0.0 };
+  // --- Limit enforcement (before enrichment so discarded candidates aren't enriched) ---
+  let candidates = deduped;
+  if (requirement.limit && candidates.length > requirement.limit) {
+    candidates = candidates
+      .map((item) => ({ item, score: scoreRecord(item.normalized, requestedFields, item.extractError) }))
+      .sort((a, b) => b.score.confidence - a.score.confidence)
+      .slice(0, requirement.limit)
+      .map(({ item }) => item);
+    stats.overLimit = deduped.length - candidates.length;
+    stageLogs.push({
+      taskId: task.id,
+      step: "FILTER",
+      status: "COMPLETED",
+      message: `Limit ${requirement.limit} enforced: ${stats.overLimit} extra candidate(s) not stored${planNote("filter")}`,
+    });
+  }
+
+  // --- Post-dedup Enrichment (small batches over RENDER_EXTERNAL_URL) ---
+  if (!usedMockData && requestedFields.length > 0) {
+    const needsEnrich = candidates.filter(
+      (item) =>
+        !item.extractError &&
+        item.normalized.company_name &&
+        requestedFields.some((f) => {
+          const v = item.normalized[f];
+          return v === null || v === undefined || v === "";
+        })
+    );
+
+    for (let i = 0; i < needsEnrich.length; i += ENRICH_BATCH_SIZE) {
+      const batch = needsEnrich.slice(i, i + ENRICH_BATCH_SIZE);
+      try {
+        const enriched = await enrichRecords(
+          batch.map((item) => item.normalized),
+          requestedFields
+        );
+        batch.forEach((item, idx) => {
+          const updated = enriched?.[idx];
+          if (!updated || typeof updated !== "object") return;
+          for (const field of requestedFields) {
+            const current = item.normalized[field];
+            const incoming = updated[field];
+            if ((current === null || current === undefined || current === "") && incoming !== null && incoming !== undefined && incoming !== "") {
+              item.normalized[field] = incoming;
+            }
+          }
+          item.normalized = normalizeRecordFields(item.normalized, new Date());
+        });
+      } catch (err) {
+        stageLogs.push({
+          taskId: task.id,
+          step: "EXTRACTION",
+          status: "ERROR",
+          message: `Post-dedup enrichment batch skipped: ${err.message}`,
+        });
+      }
     }
+  }
+
+  // --- Validation ---
+  const validated = candidates.map((item) => {
+    const { status, errors, confidence } = scoreRecord(item.normalized, requestedFields, item.extractError);
     if (status === "VALID") stats.valid += 1;
     else if (status === "INVALID") stats.invalid += 1;
     else stats.partial += 1;
-
-    let confidence = 1.0;
-    if (status === "INVALID") confidence = 0.0;
-    else if (status === "PARTIAL") confidence = Math.max(0.1, 1.0 - errors.length * 0.2);
-
     return { ...item, status, errors, confidence };
   });
-  await logStep(task.id, "VALIDATION", "COMPLETED", `${stats.valid} valid, ${stats.partial} partial, ${stats.invalid} invalid${planNote("validate")}`);
+  stageLogs.push({
+    taskId: task.id,
+    step: "VALIDATION",
+    status: "COMPLETED",
+    message: `${stats.valid} valid, ${stats.partial} partial, ${stats.invalid} invalid${planNote("validate")}`,
+  });
 
-  // --- Limit enforcement ---: a "50 records" request must not silently store
-  // 90. Keep the highest-confidence candidates; log what was cut.
-  let toInsert = validated.map((item) => ({
+  const toInsert = validated.map((item) => ({
     datasetId: dataset.id,
     sourceId: item.source.id,
     data: item.normalized,
@@ -213,25 +249,66 @@ export async function runPipeline(task, sources, { usedMockData = false, workflo
     confidence: item.confidence,
     dedupeKey: item.dedupeKey,
   }));
-  if (requirement.limit && toInsert.length > requirement.limit) {
-    toInsert.sort((a, b) => b.confidence - a.confidence);
-    stats.overLimit = toInsert.length - requirement.limit;
-    toInsert = toInsert.slice(0, requirement.limit);
-    await logStep(
-      task.id,
-      "FILTER",
-      "COMPLETED",
-      `Limit ${requirement.limit} enforced: ${stats.overLimit} extra candidate(s) not stored${planNote("filter")}`
-    );
-  }
 
-  // --- Storage --- (all statuses persisted - bulk createMany, no N+1 writes)
+  // --- Storage --- (bulk createMany, no N+1 writes)
   if (toInsert.length > 0) {
     await prisma.record.createMany({ data: toInsert });
   }
   stats.final = toInsert.length;
-  await logStep(task.id, "STORAGE", "COMPLETED", `${stats.final} records stored (INVALID records included for transparency)`);
+  stageLogs.push({
+    taskId: task.id,
+    step: "STORAGE",
+    status: "COMPLETED",
+    message: `${stats.final} records stored (INVALID records included for transparency)`,
+  });
 
+  await logStepsBatch(stageLogs);
   await logStep(task.id, "PIPELINE", "COMPLETED", "Pipeline finished", stats);
   return { dataset, stats };
+}
+
+export async function runPipeline(task, sources, { usedMockData = false, workflowSteps = [] } = {}) {
+  const requirement = task.structuredRequirement || {};
+  const requestedFields = requirement.fields;
+
+  const planNote = (type) => {
+    const step = (workflowSteps || []).find((s) => s.type === type);
+    return step?.purpose ? ` — ${step.purpose}` : "";
+  };
+
+  await logStep(task.id, "EXTRACTION", "RUNNING", `Extracting ${sources.length} sources${planNote("extract")}`);
+  const extractedItems = [];
+  const earlyStopAt = Math.max(0, env.extractionEarlyStop || 0);
+  const bufferedLogs = [];
+
+  if (earlyStopAt > 0 && sources.length > env.extractionConcurrency) {
+    const batchSize = Math.max(1, env.extractionConcurrency);
+    for (let i = 0; i < sources.length; i += batchSize) {
+      const batch = sources.slice(i, i + batchSize);
+      const batchItems = await extractSourceBatch(task.id, batch, requestedFields, bufferedLogs);
+      extractedItems.push(...batchItems);
+      if (extractedItems.length >= earlyStopAt) {
+        bufferedLogs.push({
+          taskId: task.id,
+          step: "EXTRACTION",
+          status: "RUNNING",
+          message: `Early stop: ${extractedItems.length} candidates from ${i + batch.length}/${sources.length} sources (EXTRACTION_EARLY_STOP=${earlyStopAt}) — skipping remaining pages`,
+        });
+        break;
+      }
+    }
+  } else {
+    const allItems = await extractSourceBatch(task.id, sources, requestedFields, bufferedLogs);
+    extractedItems.push(...allItems);
+  }
+
+  await logStepsBatch(bufferedLogs);
+  await logStep(
+    task.id,
+    "EXTRACTION",
+    "COMPLETED",
+    `${extractedItems.length} records extracted from ${sources.length} sources${planNote("extract")}`
+  );
+
+  return finalizePipeline(task, extractedItems, sources.length, { usedMockData, workflowSteps });
 }
